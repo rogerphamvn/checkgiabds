@@ -167,9 +167,9 @@ export default function AiAnalysis({ context }: { context: AiContext }) {
       />
 
       {!settings.api_key && (
-        <div className="panel-flat p-3 flex gap-2 items-start text-mist-300" style={{ fontSize: 'var(--fs-small)' }}>
-          <AlertTriangle className="w-4 h-4 text-gold-400 shrink-0 mt-0.5" />
-          <span>
+        <div className="alert alert-gold" role="status">
+          <AlertTriangle className="w-4 h-4 text-gold-400 shrink-0 mt-0.5" aria-hidden />
+          <span className="text-mist-200 leading-relaxed">
             Chưa có API key. Vào <b className="text-mist-100">Cài đặt</b> chọn provider (Gemini / OpenAI / Perplexity / OpenRouter) và dán key —
             key lưu trong kho của chính app này, không gửi đi đâu khác. Không có key thì toàn bộ phần tính toán ở trên vẫn chạy bình thường.
           </span>
@@ -189,7 +189,12 @@ export default function AiAnalysis({ context }: { context: AiContext }) {
         </div>
       )}
 
-      {error && <div className="mt-2 chip chip-clay whitespace-normal text-left">{error}</div>}
+      {error && (
+        <div className="mt-3 alert alert-warn" role="alert">
+          <AlertTriangle className="w-4 h-4 text-clay-400 shrink-0 mt-0.5" aria-hidden />
+          <span className="text-mist-200">{error}</span>
+        </div>
+      )}
 
       {verdict && (
         <div className="mt-4 grid gap-3 md:grid-cols-2 animate-fade-up">

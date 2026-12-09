@@ -1,18 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Compass, Map, Database, Bot, Settings as Cog, Lock, LogOut, BarChart3, Layers, Building2, Landmark, ShieldCheck, Sparkles } from 'lucide-react';
 import { DataProvider, useStore } from './lib/store';
 import { AdminProvider, useAdmin } from './lib/auth';
 import { AdminGate } from './components/AdminGate';
+import { PanelSkeleton } from './components/Panel';
 import Lookup from './views/Lookup';
 import { loadIndex } from './lib/market';
-import Market from './views/Market';
-import Atlas from './views/Atlas';
-import DataVault from './views/DataVault';
-import Agents from './views/Agents';
-import Settings from './views/Settings';
-import Zoning from './views/Zoning';
-import Project from './views/Project';
-import LandResearch from './views/LandResearch';
+
+// Các view nặng tách chunk riêng (không dùng router — vẫn là SPA 1 trang, chuyển tab bằng state)
+const Market = lazy(() => import('./views/Market'));
+const Atlas = lazy(() => import('./views/Atlas'));
+const DataVault = lazy(() => import('./views/DataVault'));
+const Agents = lazy(() => import('./views/Agents'));
+const Settings = lazy(() => import('./views/Settings'));
+const Zoning = lazy(() => import('./views/Zoning'));
+const Project = lazy(() => import('./views/Project'));
+const LandResearch = lazy(() => import('./views/LandResearch'));
 
 type Key = 'lookup' | 'project' | 'zoning' | 'market' | 'atlas' | 'land' | 'data' | 'agents' | 'settings';
 
@@ -95,7 +98,7 @@ function Shell() {
           <BrandMark />
           <div className="min-w-0">
             <div className="font-display font-extrabold text-mist-50 leading-tight tracking-tight">Định Giá Đất</div>
-            <div className="text-mist-400" style={{ fontSize: '11px' }}>Tra cứu · định giá đất Việt Nam</div>
+            <div className="text-mist-400" style={{ fontSize: '11px' }}>Tra cứu · định giá đất</div>
           </div>
         </div>
 
@@ -193,6 +196,7 @@ function Shell() {
         </header>
 
         <div key={tab} className="animate-fade-in">
+          <Suspense fallback={<PanelSkeleton label={`Đang tải ${current.label}…`} />}>
           {tab === 'lookup' && <Lookup />}
           {tab === 'project' && <Project />}
           {tab === 'land' && (admin ? <LandResearch /> : <AdminGate what="bảng giá nhà nước" />)}
@@ -202,6 +206,7 @@ function Shell() {
           {tab === 'data' && (admin ? <DataVault /> : <AdminGate what="kho bảng giá" />)}
           {tab === 'agents' && (admin ? <Agents /> : <AdminGate what="AI Agent" />)}
           {tab === 'settings' && (admin ? <Settings /> : <AdminGate what="cài đặt hệ thống" />)}
+          </Suspense>
         </div>
       </main>
 

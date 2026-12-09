@@ -256,11 +256,11 @@ export default function Lookup() {
           </p>
 
           <form
-            className="mt-6 grid gap-2.5 sm:grid-cols-[1fr_auto_auto] max-w-4xl"
+            className="mt-6 grid grid-cols-[1fr_auto] gap-2.5 sm:grid-cols-[1fr_auto_auto] max-w-4xl"
             role="search"
             onSubmit={(e) => { e.preventDefault(); locate(); }}
           >
-            <div className="relative">
+            <div className="relative col-span-2 sm:col-span-1">
               <label htmlFor="lookup-input" className="sr-only">Toạ độ, link Google Maps, VN-2000 hoặc địa chỉ</label>
               <Search className="w-[18px] h-[18px] absolute left-3.5 top-1/2 -translate-y-1/2 text-mist-400 pointer-events-none" aria-hidden />
               <input
