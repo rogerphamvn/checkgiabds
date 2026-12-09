@@ -22,8 +22,36 @@ type Props = {
 
 function buildTileUrl(l: ZoneLayer): string | null {
   if (!l.url) return null;
-  if (l.kind === 'wms') return null;
+  if (l.kind === 'wms' || l.kind === 'geojson') return null;
+  if (l.needs_proxy) {
+    // Proxy cho lớp HTTP/CORS của cổng nhà nước: truyền URL template qua /api/tile-proxy
+    return `/api/tile-proxy?url=${encodeURIComponent(l.url)}&z={z}&x={x}&y={y}`;
+  }
   return l.url;
+}
+
+/** Tạo lớp ArcGIS MapServer export (dùng Web Mercator bbox cho từng tile 256x256) */
+function createArcGisExportLayer(baseUrl: string, opacity: number, maxZoom: number, needsProxy?: boolean): L.GridLayer {
+  const clean = baseUrl.replace(/\/+$/, '');
+  const Custom = L.TileLayer.extend({
+    getTileUrl(coords: L.Coords) {
+      const z = coords.z;
+      const n = Math.pow(2, z);
+      const R = 20037508.342789244;
+      const step = (2 * R) / n;
+      const minx = -R + coords.x * step;
+      const maxx = minx + step;
+      const maxy = R - coords.y * step;
+      const miny = maxy - step;
+      const raw = `${clean}/export?bbox=${minx},${miny},${maxx},${maxy}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&f=image`;
+      return needsProxy ? `/api/tile-proxy?raw=${encodeURIComponent(raw)}` : raw;
+    },
+  });
+  return new (Custom as unknown as new (url: string, opts: L.TileLayerOptions) => L.TileLayer)('', {
+    opacity,
+    maxZoom,
+    tileSize: 256,
+  });
 }
 
 export default function MapPanel({
@@ -158,19 +186,25 @@ export default function MapPanel({
       const url = buildTileUrl(o.layer);
       let created: L.Layer | null = null;
       if (o.layer.kind === 'wms' && o.layer.url && o.layer.wms_layers) {
-        created = L.tileLayer.wms(o.layer.url, {
+        const wmsUrl = o.layer.needs_proxy ? `/api/tile-proxy?raw=${encodeURIComponent(o.layer.url)}` : o.layer.url;
+        created = L.tileLayer.wms(wmsUrl, {
           layers: o.layer.wms_layers,
           version: o.layer.wms_version ?? '1.3.0',
           format: o.layer.wms_format ?? 'image/png',
           transparent: true,
           opacity: o.opacity,
           maxZoom: o.layer.maxZoom ?? 21,
+          minZoom: o.layer.minZoom ?? 5,
         });
+      } else if (o.layer.kind === 'arcgis' && o.layer.url && !o.layer.url.includes('{z}')) {
+        created = createArcGisExportLayer(o.layer.url, o.opacity, o.layer.maxZoom ?? 20, o.layer.needs_proxy);
       } else if (url) {
         created = L.tileLayer(url, {
           opacity: o.opacity,
           maxZoom: o.layer.maxZoom ?? 21,
-          ...(o.layer.subdomains ? { subdomains: o.layer.subdomains } : {}),
+          minZoom: o.layer.minZoom ?? 5,
+          tms: Boolean(o.layer.tms),
+          ...(o.layer.subdomains && !o.layer.needs_proxy ? { subdomains: o.layer.subdomains } : {}),
         });
       }
       if (!created && o.layer.kind === 'geojson' && o.layer.url && !pendingRef.current.has(o.layer.id)) {

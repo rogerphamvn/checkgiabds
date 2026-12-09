@@ -25,19 +25,26 @@ QC = DATA / "qc"
 GROUP_LABEL = {
     "o": "Đất ở",
     "nn": "Đất nông nghiệp",
+    "pnn": "Đất phi nông nghiệp khác",
     "khac": "Khác / chưa rõ",
 }
 LT_LABEL = {
     "ODT": "Đất ở đô thị (ODT)",
     "ONT": "Đất ở nông thôn (ONT)",
-    "HNK": "Đất trồng cây lâu năm (HNK)",
+    "O": "Đất ở / thổ cư (O)",
     "CLN": "Đất trồng cây lâu năm (CLN)",
+    "HNK": "Đất trồng cây hằng năm (HNK)",
     "LUC": "Đất lúa (LUC)",
-    "BHK": "Đất bằng chưa sử dụng",
-    "RSX": "Đất rừng sản xuất",
-    "SKC": "Đất cơ sở sản xuất kinh doanh",
-    "TMD": "Đất thương mại dịch vụ",
+    "NTS": "Đất nuôi trồng thủy sản (NTS)",
+    "BHK": "Đất bằng chưa sử dụng (BHK)",
+    "RSX": "Đất rừng sản xuất (RSX)",
+    "LNP": "Đất lâm nghiệp (LNP)",
+    "SKC": "Đất cơ sở sản xuất kinh doanh (SKC)",
+    "TMD": "Đất thương mại dịch vụ (TMD)",
+    "KCN": "Đất khu công nghiệp (KCN)",
+    "DVH": "Đất xây dựng (DVH)",
     "DAT_NN": "Đất nông nghiệp (chưa rõ loại)",
+    "DAT": "Đất (chưa rõ loại)",
     "KHAC": "Chưa xác định",
 }
 
@@ -67,12 +74,27 @@ def clean_key(s):
     return re.sub(r"\s+", " ", (s or "").strip())
 
 
+def resolve_group(land_type: str, land_group: str = "") -> str:
+    if land_group in ("o", "nn", "pnn", "dat", "khac"):
+        return land_group
+    if land_type in ("ODT", "ONT", "O"):
+        return "o"
+    if land_type in ("CLN", "HNK", "LUC", "NTS", "RSX", "LNP", "DAT_NN"):
+        return "nn"
+    if land_type in ("SKC", "TMD", "KCN", "DVH", "DGT"):
+        return "pnn"
+    return "khac"
+
+
 def valid(r):
     a = r.get("area_m2") or 0
     p = r.get("price_per_m2") or 0
     if a < 10 or a > 2_000_000:
         return "area"
-    if p < 150_000 or p > 3_000_000_000:
+    lt = (r.get("land_type") or "KHAC").upper()
+    grp = resolve_group(lt, r.get("land_group") or "")
+    min_p = 20_000 if grp == "nn" else (100_000 if grp == "o" else 50_000)
+    if p < min_p or p > 3_000_000_000:
         return "price"
     return None
 
@@ -101,7 +123,7 @@ def main():
         r["district"] = clean_key(r.get("district") or "")
         r["ward"] = clean_key(r.get("ward") or "")
         r["land_type"] = (r.get("land_type") or "KHAC").upper()
-        r["land_group"] = r.get("land_group") or ("o" if r["land_type"] in ("ODT", "ONT") else "nn" if r["land_type"] in ("HNK", "CLN", "LUC", "RSX", "DAT_NN") else "khac")
+        r["land_group"] = resolve_group(r["land_type"], r.get("land_group") or "")
         kept.append(r)
 
     # outlier theo tung tinh + nhom dat (p2..p98), chi de danh dau, khong xoa
@@ -126,8 +148,10 @@ def main():
 
     def agg(rows_):
         by_group = defaultdict(list)
+        by_type = defaultdict(list)
         for r in rows_:
             by_group[r["land_group"]].append(r["price_per_m2"])
+            by_type[r["land_type"]].append(r["price_per_m2"])
         return {
             "n": len(rows_),
             "median": median([r["price_per_m2"] for r in rows_]),
@@ -136,6 +160,15 @@ def main():
             "min": min((r["price_per_m2"] for r in rows_), default=0),
             "max": max((r["price_per_m2"] for r in rows_), default=0),
             "by_group": {g: {"n": len(v), "median": median(v)} for g, v in by_group.items()},
+            "by_type": {
+                lt: {
+                    "n": len(v),
+                    "median": median(v),
+                    "p25": quantile(v, 0.25),
+                    "p75": quantile(v, 0.75),
+                }
+                for lt, v in sorted(by_type.items(), key=lambda kv: -len(kv[1]))
+            },
         }
 
     prov_map = defaultdict(lambda: {"rows": [], "districts": defaultdict(list)})
@@ -165,7 +198,7 @@ def main():
 
         listings = []
         for r in sorted(stat_p, key=lambda x: x.get("posted_at") or "", reverse=True):
-            listings.append({
+            item = {
                 "id": r.get("id"),
                 "u": r.get("url"),
                 "t": r.get("title"),
@@ -181,7 +214,14 @@ def main():
                 "at": r.get("posted_at"),
                 "img": r.get("image"),
                 "src": r.get("source"),
-            })
+            }
+            lat = r.get("lat")
+            lng = r.get("lng")
+            if isinstance(lat, (int, float)) and isinstance(lng, (int, float)):
+                if 8.0 <= lat <= 24.0 and 102.0 <= lng <= 110.5:
+                    item["lat"] = round(float(lat), 6)
+                    item["lng"] = round(float(lng), 6)
+            listings.append(item)
         (OUT / "prov" / f"{sl}.json").write_text(json.dumps({
             "slug": sl, "province": pname, "stats": a,
             "districts": dists, "listings": listings,
@@ -189,6 +229,7 @@ def main():
         index_provs.append({
             "slug": sl, "name": pname, "n": len(stat_p), "median": a["median"],
             "by_group": a["by_group"],
+            "by_type": a["by_type"],
             "n_ward": sum(len(d["wards"]) for d in dists),
             "n_district": len(dists),
         })
@@ -247,7 +288,8 @@ def main():
     print(json.dumps({
         "n_raw": n_raw,
         "n_kept": len(kept),
-        "n_outlier": sum(1 for r in kept if r["outlier"]), "n_kept": len(kept), "n_used": len(stat_p),
+        "n_outlier": sum(1 for r in kept if r["outlier"]),
+        "n_used": len(stat_rows),
         "n_ward": n_ward_total, "n_province": len(index_provs),
         "outlier": n_out, "miss_ward_pct": round(miss_ward / max(1, len(kept)) * 100, 1),
         "files": str(OUT), "qc": str(QC / "report.md"),

@@ -29,16 +29,19 @@ const STATUS_TEXT: Record<string, { label: string; cls: string }> = {
 type Vis = Record<string, { on: boolean; opacity: number }>;
 
 export default function Zoning() {
-  const [base, setBase] = useState<BaseKey>('google-roadmap');
+  const [base, setBase] = useState<BaseKey>('google-hybrid');
   const [reg, setReg] = useState<LayerRegistry>({ version: 1, layers: [], sources: [] });
   const [custom, setCustom] = useState<ZoneLayer[]>(() => loadCustom());
   const [vis, setVis] = useState<Vis>({});
   const [loading, setLoading] = useState(true);
-  const [center, setCenter] = useState({ lat: 16.05, lng: 106.3 });
+  const [center, setCenter] = useState({ lat: 10.892, lng: 107.482 });
   const [marker, setMarker] = useState<{ lat: number; lng: number } | null>(null);
-  const [zoom, setZoom] = useState(6);
+  const [zoom, setZoom] = useState(13);
   const [gotoText, setGotoText] = useState('');
   const [err, setErr] = useState('');
+  const [provFilter, setProvFilter] = useState('');
+  const [groupFilter, setGroupFilter] = useState<'' | ZoneGroup>('');
+  const [layerQuery, setLayerQuery] = useState('');
 
   const [form, setForm] = useState({
     name: '',
@@ -134,7 +137,34 @@ export default function Zoning() {
     setZoom(14);
   };
 
-  const grouped = GROUP_ORDER.map((g) => ({ g, list: allLayers.filter((l) => l.group === g) })).filter((x) => x.list.length > 0);
+  const provinces = useMemo(
+    () => [...new Set(allLayers.map((l) => l.province || l.name.split('·')[0].trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi')),
+    [allLayers],
+  );
+
+  const filteredLayers = useMemo(() => {
+    const q = layerQuery.trim().toLowerCase();
+    return allLayers.filter((l) => {
+      const lp = l.province || l.name.split('·')[0].trim();
+      if (provFilter && lp !== provFilter) return false;
+      if (groupFilter && l.group !== groupFilter) return false;
+      if (q && !`${l.name} ${lp} ${l.source || ''} ${l.note || ''}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [allLayers, provFilter, groupFilter, layerQuery]);
+
+  const activeCount = useMemo(() => allLayers.filter((l) => vis[l.id]?.on).length, [allLayers, vis]);
+
+  const flyToLayer = (l: ZoneLayer) => {
+    setVis((v) => ({ ...v, [l.id]: { on: true, opacity: v[l.id]?.opacity ?? 0.75 } }));
+    if (l.test_point) {
+      setCenter({ lat: l.test_point.lat, lng: l.test_point.lng });
+      setMarker({ lat: l.test_point.lat, lng: l.test_point.lng });
+      setZoom(l.test_point.zoom);
+    }
+  };
+
+  const grouped = GROUP_ORDER.map((g) => ({ g, list: filteredLayers.filter((l) => l.group === g) })).filter((x) => x.list.length > 0);
 
   return (
     <div className="space-y-3">
@@ -196,8 +226,30 @@ export default function Zoning() {
             <div className="flex items-center gap-2 mb-2">
               <Layers className="w-4 h-4 text-gold-400" />
               <div className="label-xs">Lớp quy hoạch</div>
-              <span className="chip ml-auto" style={{ fontSize: 'var(--fs-micro)' }}>{allLayers.length} lớp</span>
+              <span className="chip chip-jade ml-auto" style={{ fontSize: 'var(--fs-micro)' }}>{activeCount} bật / {allLayers.length} lớp</span>
             </div>
+
+            {allLayers.length > 0 && (
+              <div className="space-y-1.5 mb-3">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <select className="field !py-1.5 !min-h-[36px]" style={{ fontSize: 'var(--fs-micro)' }} value={provFilter} onChange={(e) => setProvFilter(e.target.value)} aria-label="Lọc tỉnh">
+                    <option value="">Tất cả tỉnh ({provinces.length})</option>
+                    {provinces.map((p) => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                  <select className="field !py-1.5 !min-h-[36px]" style={{ fontSize: 'var(--fs-micro)' }} value={groupFilter} onChange={(e) => setGroupFilter(e.target.value as '' | ZoneGroup)} aria-label="Lọc loại quy hoạch">
+                    <option value="">Tất cả nhóm QH</option>
+                    {GROUP_ORDER.map((g) => <option key={g} value={g}>{GROUP_LABEL[g]}</option>)}
+                  </select>
+                </div>
+                <input
+                  className="field !py-1.5 !min-h-[36px]"
+                  style={{ fontSize: 'var(--fs-micro)' }}
+                  placeholder="Tìm lớp (VD: Xuân Lộc, Đồng Nai, phân khu, ranh thửa…)"
+                  value={layerQuery}
+                  onChange={(e) => setLayerQuery(e.target.value)}
+                />
+              </div>
+            )}
 
             {allLayers.length === 0 && (
               <div className="text-mist-400" style={{ fontSize: 'var(--fs-small)' }}>
@@ -205,43 +257,54 @@ export default function Zoning() {
               </div>
             )}
 
-            {grouped.map(({ g, list }) => (
-              <div key={g} className="mb-3">
-                <div className="label-xs mb-1.5 text-mist-400">{GROUP_LABEL[g]}</div>
-                <div className="space-y-1.5">
-                  {list.map((l) => {
-                    const st = vis[l.id] ?? { on: false, opacity: 0.75 };
-                    return (
-                      <div key={l.id} className="panel-flat p-2.5">
-                        <div className="flex items-start gap-2">
-                          <button onClick={() => toggle(l.id)} className="mt-0.5 shrink-0">
-                            {st.on ? <Eye className="w-4 h-4 text-gold-400" /> : <EyeOff className="w-4 h-4 text-mist-500" />}
-                          </button>
-                          <div className="min-w-0 flex-1">
-                            <div className="text-mist-100 truncate" style={{ fontSize: 'var(--fs-small)' }}>{l.name}</div>
-                            <div className="text-mist-500 truncate" style={{ fontSize: 'var(--fs-micro)' }}>
-                              {l.source ?? 'chưa rõ nguồn'}{l.decision_no ? ` · QĐ ${l.decision_no}` : ''}
-                            </div>
-                          </div>
-                          {l.id.startsWith('custom-') && (
-                            <button onClick={() => removeLayer(l.id)} className="shrink-0" title="Xoá lớp">
-                              <Trash2 className="w-3.5 h-3.5 text-mist-500" />
+            <div className="max-h-[460px] overflow-y-auto pr-1">
+              {grouped.map(({ g, list }) => (
+                <div key={g} className="mb-3">
+                  <div className="label-xs mb-1.5 text-mist-400">{GROUP_LABEL[g]} ({list.length})</div>
+                  <div className="space-y-1.5">
+                    {list.map((l) => {
+                      const st = vis[l.id] ?? { on: false, opacity: 0.75 };
+                      return (
+                        <div key={l.id} className="panel-flat p-2.5">
+                          <div className="flex items-start gap-2">
+                            <button onClick={() => toggle(l.id)} className="mt-0.5 shrink-0" aria-label={st.on ? `Tắt ${l.name}` : `Bật ${l.name}`}>
+                              {st.on ? <Eye className="w-4 h-4 text-gold-400" /> : <EyeOff className="w-4 h-4 text-mist-500" />}
                             </button>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-mist-100 truncate font-medium" style={{ fontSize: 'var(--fs-small)' }}>{l.name}</div>
+                              <div className="text-mist-400 truncate" style={{ fontSize: 'var(--fs-micro)' }}>
+                                {l.source ?? 'chưa rõ nguồn'}{l.decision_no ? ` · QĐ ${l.decision_no}` : ''}
+                              </div>
+                            </div>
+                            {l.test_point && (
+                              <button onClick={() => flyToLayer(l)} className="chip !py-0.5 !px-2 shrink-0" title="Bật lớp và bay tới khu vực">
+                                Bay tới
+                              </button>
+                            )}
+                            {l.id.startsWith('custom-') && (
+                              <button onClick={() => removeLayer(l.id)} className="shrink-0" title="Xoá lớp">
+                                <Trash2 className="w-3.5 h-3.5 text-mist-500" />
+                              </button>
+                            )}
+                          </div>
+                          {st.on && (
+                            <div className="flex items-center gap-2 mt-2 pl-6">
+                              <span className="text-mist-400" style={{ fontSize: '11px' }}>Độ mờ</span>
+                              <input
+                                type="range" min={10} max={100} value={Math.round(st.opacity * 100)}
+                                onChange={(e) => setOpacity(l.id, Number(e.target.value) / 100)}
+                                className="flex-1 accent-gold-500"
+                              />
+                              <span className="num text-mist-300" style={{ fontSize: '11px' }}>{Math.round(st.opacity * 100)}%</span>
+                            </div>
                           )}
                         </div>
-                        {st.on && (
-                          <input
-                            type="range" min={0} max={100} value={Math.round(st.opacity * 100)}
-                            onChange={(e) => setOpacity(l.id, Number(e.target.value) / 100)}
-                            className="w-full mt-2"
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
 
           <div className="panel p-3.5">
@@ -258,6 +321,7 @@ export default function Zoning() {
                 <select className="field" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as ZoneLayer['kind'] })}>
                   <option value="wms">WMS</option>
                   <option value="xyz">XYZ tile</option>
+                  <option value="arcgis">ArcGIS MapServer</option>
                   <option value="geojson">GeoJSON</option>
                 </select>
               </div>

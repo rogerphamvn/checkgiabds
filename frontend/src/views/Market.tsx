@@ -10,6 +10,7 @@ type Agg = {
   min?: number;
   max?: number;
   by_group?: Record<string, { n: number; median: number }>;
+  by_type?: Record<string, { n: number; median: number; p25?: number; p75?: number }>;
 };
 type Ward = Agg & { name: string };
 type District = Agg & { name: string; wards: Ward[] };
@@ -40,7 +41,8 @@ export default function Market() {
   const [pf, setPf] = useState<ProvFile | null>(null);
   const [district, setDistrict] = useState('');
   const [ward, setWard] = useState('');
-  const [group, setGroup] = useState('o');
+  const [group, setGroup] = useState('');
+  const [landType, setLandType] = useState('');
   const [minN, setMinN] = useState(1);
   const [sortBy, setSortBy] = useState<'n' | 'median'>('n');
   const [q, setQ] = useState('');
@@ -73,26 +75,30 @@ export default function Market() {
   const districts = pf?.districts || [];
   const rows = useMemo<Ward[]>(() => {
     if (!pf) return [];
-    const pickGroup = (a: Agg) => (group ? a.by_group?.[group] || { n: 0, median: 0 } : { n: a.n, median: a.median });
+    const pick = (a: Agg) => {
+      if (landType) return a.by_type?.[landType] || { n: 0, median: 0 };
+      if (group) return a.by_group?.[group] || { n: 0, median: 0 };
+      return { n: a.n, median: a.median };
+    };
     const out: Ward[] = [];
     if (ward) {
       const d = districts.find((x) => x.name === district);
       const w = d?.wards.find((x) => x.name === ward);
       if (!w) return [];
-      const gw = pickGroup(w);
+      const gw = pick(w);
       return [{ ...w, n: gw.n, median: gw.median }];
     }
     for (const d of districts) {
       if (district && d.name !== district) continue;
       for (const w of d.wards) {
-        const g = pickGroup(w);
-        if (group && g.n === 0) continue;
+        const g = pick(w);
+        if ((group || landType) && g.n === 0) continue;
         if (g.n < minN) continue;
         out.push({ ...w, n: g.n, median: g.median, name: `${w.name} · ${d.name}` });
       }
     }
     return out.sort((a, b) => (sortBy === 'n' ? b.n - a.n : b.median - a.median));
-  }, [pf, districts, district, ward, group, minN, sortBy]);
+  }, [pf, districts, district, ward, group, landType, minN, sortBy]);
 
   const maxN = rows.reduce((m, r) => Math.max(m, r.n), 0);
 
@@ -103,16 +109,17 @@ export default function Market() {
       if (district && l.d !== district) return false;
       if (ward && l.w !== ward) return false;
       if (group && l.g !== group) return false;
-      if (qn && !(`${l.t} ${l.a || ''} ${l.w || ''} ${l.d || ''}`.toLowerCase().includes(qn))) return false;
+      if (landType && l.lt !== landType) return false;
+      if (qn && !(`${l.t} ${l.a || ''} ${l.w || ''} ${l.d || ''} ${l.lt || ''}`.toLowerCase().includes(qn))) return false;
       return true;
     }).slice(0, 60);
-  }, [pf, district, ward, group, q]);
+  }, [pf, district, ward, group, landType, q]);
 
   const scopeAgg = useMemo(() => {
     if (!pf) return null;
-    if (!group && !district && !ward) return pf.stats;
+    if (!group && !landType && !district && !ward) return pf.stats;
     const arr = pf.listings
-      .filter((l) => (district ? l.d === district : true) && (ward ? l.w === ward : true) && (group ? l.g === group : true))
+      .filter((l) => (district ? l.d === district : true) && (ward ? l.w === ward : true) && (group ? l.g === group : true) && (landType ? l.lt === landType : true))
       .map((l) => l.pm).filter((v) => v > 0).sort((a, b) => a - b);
     if (!arr.length) return { n: 0, median: 0, p25: 0, p75: 0 };
     const q = (p: number) => {
@@ -122,7 +129,7 @@ export default function Market() {
       return arr[b + 1] !== undefined ? arr[b] + r * (arr[b + 1] - arr[b]) : arr[b];
     };
     return { n: arr.length, median: q(0.5), p25: q(0.25), p75: q(0.75) };
-  }, [pf, group, district, ward]);
+  }, [pf, group, landType, district, ward]);
   if (err) return <Panel><ErrorState title={err} hint="Kiểm tra kết nối rồi thử lại." onRetry={() => window.location.reload()} /></Panel>;
   if (!index) return <PanelSkeleton label="Đang tải kho dữ liệu…" />;
 
@@ -174,12 +181,28 @@ export default function Market() {
             </select>
           </label>
           <label className="block">
-            <div className="label-xs mb-1">Nhóm đất</div>
-            <select className="field" value={group} onChange={(e) => setGroup(e.target.value)}>
-              <option value="">Tất cả nhóm đất</option>
-              {index.groups.map((g) => (
-                <option key={g.code} value={g.code}>{g.label}</option>
-              ))}
+            <div className="label-xs mb-1">Loại đất (Thổ cư / CLN / …)</div>
+            <select
+              className="field"
+              value={landType ? `lt:${landType}` : group ? `g:${group}` : ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v.startsWith('lt:')) { setLandType(v.slice(3)); setGroup(''); }
+                else if (v.startsWith('g:')) { setGroup(v.slice(2)); setLandType(''); }
+                else { setGroup(''); setLandType(''); }
+              }}
+            >
+              <option value="">Tất cả loại đất</option>
+              <optgroup label="Theo nhóm">
+                {index.groups.map((g) => (
+                  <option key={g.code} value={`g:${g.code}`}>{g.label}</option>
+                ))}
+              </optgroup>
+              <optgroup label="Theo mã loại đất chi tiết">
+                {index.land_types.map((t) => (
+                  <option key={t.code} value={`lt:${t.code}`}>{t.label}</option>
+                ))}
+              </optgroup>
             </select>
           </label>
         </div>

@@ -29,23 +29,28 @@ GROUP_LABEL = {
     "dat": "Chưa rõ loại",
 }
 
-_CODE_RE = re.compile(r"\b(ODT|ONT|CLN|LUC|HNK|NTS|RSX|LNP|SKC|TMD|DVH|KCN)\b")
+_CODE_RE = re.compile(r"\b(ODT|ONT|CLN|LUC|HNK|NTS|RSX|LNP|SKC|TMD|DVH)\b")
 
 _RULES = [
-    ("LUC", [r"\bdat\s+lua\b", r"\blua\b", r"dat\s+trong\s+lua", r"ruong\s+lua"]),
-    ("CLN", [r"cay\s+lau\s+nam", r"lau\s+nam", r"ca\s+phe", r"cafe", r"cao\s+su", r"dieu\b",
-             r"ho\s+tieu", r"tieu\b", r"sau\s+rieng", r"mit\b", r"xoai", r"nhan\b", r"chom\s+chom",
-             r"cay\s+an\s+trai", r"vuon\s+cay", r"dat\s+vuon", r"ca\s+phe", r"keo\s+lai"]),
-    ("HNK", [r"cay\s+hang\s+nam", r"hoa\s+mau", r"rau\s+mau", r"dat\s+trong\s+rau", r"mia\b",
-             r"san\b", r"khoai", r"bap\b", r"ngo\b", r"lac\b", r"dau\s+tuong"]),
-    ("NTS", [r"nuoi\s+trong\s+thuy\s+san", r"thuy\s+san", r"ao\s+ca", r"tom\b", r"ca\s+tra",
-             r"nuoi\s+tom", r"nuoi\s+ca"]),
-    ("RSX", [r"rung\s+san\s+xuat", r"\brung\b", r"lam\s+nghiep", r"dat\s+lam\s+nghiep"]),
+    ("LUC", [r"\bdat\s+lua\b", r"\btrong\s+lua\b", r"dat\s+trong\s+lua", r"ruong\s+lua"]),
+    ("CLN", [r"cay\s+lau\s+nam", r"lau\s+nam", r"ca\s+phe", r"cafe", r"cao\s+su",
+             r"(?:vuon|trong|dat)\s+dieu\b", r"ho\s+tieu", r"(?:vuon|trong)\s+tieu\b",
+             r"sau\s+rieng", r"(?:vuon|trong)\s+mit\b", r"(?:vuon|trong)\s+xoai\b",
+             r"(?:vuon|trong)\s+nhan\b", r"chom\s+chom",
+             r"cay\s+an\s+trai", r"vuon\s+cay", r"dat\s+vuon", r"nha\s+vuon", r"dat\s+ray",
+             r"trang\s+trai", r"trai\s+cay", r"keo\s+lai"]),
+    ("HNK", [r"cay\s+hang\s+nam", r"hoa\s+mau", r"rau\s+mau", r"dat\s+trong\s+rau",
+             r"(?:dat|trong)\s+mia\b", r"(?:dat|trong)\s+san\b", r"(?:dat|trong)\s+khoai\b",
+             r"(?:dat|trong)\s+bap\b", r"(?:dat|trong)\s+ngo\b", r"(?:dat|trong)\s+lac\b",
+             r"dau\s+tuong"]),
+    ("NTS", [r"nuoi\s+trong\s+thuy\s+san", r"thuy\s+san", r"ao\s+ca", r"nuoi\s+tom",
+             r"vuong\s+tom", r"ca\s+tra", r"nuoi\s+ca"]),
+    ("RSX", [r"rung\s+san\s+xuat", r"dat\s+rung\b", r"lam\s+nghiep", r"dat\s+lam\s+nghiep"]),
     ("SKC", [r"sxkd", r"sx-kd", r"san\s+xuat\s+kinh\s+doanh", r"dat\s+cong\s+nghiep",
-             r"kho\s+xuong", r"nha\s+xuong", r"\bxuong\b", r"dat\s+kho"]),
-    ("TMD", [r"thuong\s+mai", r"dich\s+vu", r"shophouse", r"mat\s+tien\s+kinh\s+doanh",
-             r"dat\s+kinh\s+doanh", r"khach\s+san"]),
-    ("KCN", [r"khu\s+cong\s+nghiep", r"\bkcn\b", r"cum\s+cong\s+nghiep"]),
+             r"kho\s+xuong", r"nha\s+xuong", r"dat\s+xuong", r"dat\s+kho"]),
+    ("TMD", [r"dat\s+thuong\s+mai", r"thuong\s+mai\s+dich\s+vu", r"shophouse",
+             r"mat\s+tien\s+kinh\s+doanh", r"dat\s+kinh\s+doanh"]),
+    ("KCN", [r"dat\s+khu\s+cong\s+nghiep", r"dat\s+kcn\b", r"dat\s+cum\s+cong\s+nghiep"]),
     ("DVH", [r"dat\s+xay\s+dung", r"dat\s+o\s+xay\s+dung"]),
 ]
 
@@ -58,6 +63,8 @@ _AGRI_RE = [r"dat\s+nong\s+nghiep", r"\bnong\s+nghiep\b", r"dat\s+trong\s+cay",
 _CAT_HINT = {
     "tho-cu": "O",
     "nong-nghiep": "DAT_NN",
+    "nong-lam-nghiep": "DAT_NN",
+    "cong-nghiep": "SKC",
     "kho-xuong": "SKC",
     "du-an": "DAT",
     "mua-dat": "DAT",

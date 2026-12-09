@@ -8,12 +8,14 @@ export type Agg = {
   min?: number;
   max?: number;
   by_group?: Record<string, { n: number; median: number }>;
+  by_type?: Record<string, { n: number; median: number; p25?: number; p75?: number }>;
 };
 export type WardAgg = Agg & { name: string };
 export type DistrictAgg = Agg & { name: string; wards: WardAgg[] };
 export type RawRow = {
   id: string; u: string; t: string; a?: string; w?: string; d?: string;
   lt: string; g: string; ar: number; p: number; pm: number; pt?: string; at?: string; img?: string; src?: string;
+  lat?: number; lng?: number;
 };
 export type ProvData = { slug: string; province: string; stats: Agg; districts: DistrictAgg[]; listings: RawRow[] };
 export type IndexData = {
@@ -23,6 +25,7 @@ export type IndexData = {
   n_province: number;
   provinces: { slug: string; name: string; n: number; median: number; n_ward: number; n_district: number; by_group?: Record<string, { n: number; median: number }> }[];
   groups: { code: string; label: string }[];
+  land_types?: { code: string; label: string }[];
 };
 
 export function slugify(s: string): string {
@@ -84,6 +87,7 @@ export function toListing(r: RawRow, province: string): Listing {
     district: r.d || '',
     ward: r.w || '',
     land_type: r.lt || '',
+    land_group: r.g || '',
     province,
     area_m2: r.ar ?? null,
     price_vnd: r.p ?? null,
@@ -93,7 +97,49 @@ export function toListing(r: RawRow, province: string): Listing {
     image: r.img || '',
     kind: r.lt,
     collected_at: r.at || '',
+    lat: typeof r.lat === 'number' ? r.lat : null,
+    lng: typeof r.lng === 'number' ? r.lng : null,
   };
+}
+
+export type LiveSearchResult = {
+  ok: boolean;
+  source: string;
+  scope: string;
+  items: Listing[];
+  note?: string;
+};
+
+/** Truy vấn tin rao bán trực tiếp theo vị trí (Nhà Tốt công khai qua Cloudflare Worker). */
+export async function liveSearchMarket(params: {
+  province?: string;
+  provinceOld?: string;
+  district?: string;
+  ward?: string;
+  lat?: number;
+  lng?: number;
+}): Promise<LiveSearchResult> {
+  const qs = new URLSearchParams();
+  if (params.province) qs.set('province', params.province);
+  if (params.provinceOld) qs.set('province_old', params.provinceOld);
+  if (params.district) qs.set('district', params.district);
+  if (params.ward) qs.set('ward', params.ward);
+  if (typeof params.lat === 'number' && isFinite(params.lat)) qs.set('lat', String(params.lat));
+  if (typeof params.lng === 'number' && isFinite(params.lng)) qs.set('lng', String(params.lng));
+  try {
+    const res = await fetch(`/api/live-search?${qs.toString()}`);
+    if (!res.ok) return { ok: false, source: '', scope: '', items: [], note: `HTTP ${res.status}` };
+    const data = (await res.json()) as LiveSearchResult;
+    return {
+      ok: Boolean(data.ok),
+      source: data.source || '',
+      scope: data.scope || '',
+      items: Array.isArray(data.items) ? data.items : [],
+      note: data.note,
+    };
+  } catch {
+    return { ok: false, source: '', scope: '', items: [] };
+  }
 }
 
 const norm = (s?: string) => (s || '').toLowerCase().replace(/\s+/g, ' ').trim();

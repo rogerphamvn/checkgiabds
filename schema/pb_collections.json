@@ -33,6 +33,22 @@
         "type": "text"
       },
       {
+        "name": "province_new",
+        "type": "text"
+      },
+      {
+        "name": "ward",
+        "type": "text"
+      },
+      {
+        "name": "land_type",
+        "type": "text"
+      },
+      {
+        "name": "land_group",
+        "type": "text"
+      },
+      {
         "name": "area_m2",
         "type": "number"
       },

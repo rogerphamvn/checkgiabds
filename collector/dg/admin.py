@@ -221,14 +221,17 @@ def split_address(addr: str, province_hint: str | None = None) -> dict:
     ward = ""
     body = segs[:-1] if len(segs) > 1 else []
 
-    for seg in reversed(body):
-        d = _match_district(seg, pkey)
+    dist_idx = -1
+    for idx in range(len(body) - 1, -1, -1):
+        d = _match_district(body[idx], pkey)
         if d:
             district = d
+            dist_idx = idx
             break
 
-    # xã/phường: đoạn ngay trước quận/huyện là chắc nhất
-    for i in range(len(body) - 1, -1, -1):
+    # xã/phường: chỉ tìm ở các đoạn trước quận/huyện (tránh ghép nhầm "Huyện X" -> "Thị trấn X")
+    search_end = dist_idx - 1 if dist_idx >= 0 else len(body) - 1
+    for i in range(search_end, -1, -1):
         got = _match_segment(body[i], pkey)
         if not got:
             continue

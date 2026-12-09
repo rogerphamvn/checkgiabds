@@ -35,18 +35,18 @@ type AiVerdict = {
 const CREW = [
   {
     id: 'phap_ly',
-    ten: 'Agent pháp lý & bảng giá',
-    nhiem_vu: 'Đọc thông tin địa chính và dòng bảng giá nhà nước khớp được. Nêu: mức giá áp dụng, thuộc quyết định nào, khu vực này đang thiếu dữ liệu gì, mức độ tin cậy. Không bịa số.',
+    ten: 'Agent pháp lý & bảng giá nhà nước',
+    nhiem_vu: 'Tra cứu bảng giá đất nhà nước đang áp dụng (UBND tỉnh, HĐND tỉnh, Sở Tài nguyên & Môi trường / Sở Nông nghiệp & Môi trường, Công báo tỉnh, vbpl.vn) cho đúng vị trí và TẤT CẢ các loại đất: Đất ở (ODT/ONT), Đất trồng cây lâu năm (CLN), Đất trồng lúa/hằng năm (LUC/HNK), TMD/SKC. Nêu rõ số quyết định/nghị quyết, ngày hiệu lực, mức giá đ/m² và đường link nguồn thật. Không bịa số.',
   },
   {
     id: 'thi_truong',
-    ten: 'Agent thị trường',
-    nhiem_vu: 'Đọc danh sách tin rao bán. Nêu: khoảng giá hợp lý (đ/m²), tin nào lệch bất thường so với phần còn lại, mặt bằng so với giá nhà nước là cao hay thấp, mật độ nguồn tin đủ tin hay không.',
+    ten: 'Agent thị trường & lịch sử giá',
+    nhiem_vu: 'Đối chiếu các tin rao bán thực tế trong kho (và tìm thêm các tin đang rao / gần nhất trên nhatot.com, mogi.vn, alonhadat.com.vn, homedy.com, batdongsan.com.vn, guland.vn nếu provider hỗ trợ tìm kiếm web) tại đúng xã/phường và vùng lân cận. Tách rõ khoảng giá hợp lý (đ/m²) cho Đất ở/Thổ cư vs Đất cây lâu năm (CLN)/Nông nghiệp, đánh giá xu hướng biến động giá và tin nào bất thường.',
   },
   {
     id: 'rui_ro',
-    ten: 'Agent rủi ro',
-    nhiem_vu: 'Nêu rủi ro thực tế khi mua/định giá thửa đất này: pháp lý sổ, quy hoạch, ngập, hạ tầng, thanh khoản, khả năng giá rao bán bị đẩy. Chỉ nêu cái suy ra được từ dữ liệu, còn lại ghi rõ "cần kiểm tra".',
+    ten: 'Agent quy hoạch & rủi ro',
+    nhiem_vu: 'Đánh giá quy hoạch sử dụng đất, quy hoạch xây dựng/phân khu, pháp lý sổ đỏ/chuyển mục đích (CLN lên ONT/ODT), hạ tầng, ngập lụt, thanh khoản và biên chênh giá thị trường so với giá nhà nước. Chỉ nêu điều có căn cứ dữ liệu/nguồn, phần nào chưa xác minh ghi rõ "cần kiểm tra".',
   },
 ];
 
@@ -109,9 +109,10 @@ export default function AiAnalysis({ context }: { context: AiContext }) {
         push(`${a.ten} → đang chạy`);
         const t0 = Date.now();
         const text = await callProvider(settings, {
-          system: 'Bạn là chuyên gia thẩm định giá đất Việt Nam. Chỉ dùng số liệu được cung cấp, không bịa. Trả lời gọn, gạch đầu dòng.',
+          system: 'Bạn là chuyên gia thẩm định giá đất Việt Nam. Ưu tiên dữ liệu được cung cấp; nếu có công cụ tìm kiếm web (Perplexity/Gemini grounding), hãy đào sâu thêm trên cổng UBND tỉnh, Sở TN&MT, và các sàn BĐS thật (nhatot, mogi, batdongsan, alonhadat, homedy, guland) và ghi rõ URL nguồn thật. Tuyệt đối không bịa số hay URL. Trả lời gọn, gạch đầu dòng.',
           prompt: `${contextBlock(context)}\n\nNhiệm vụ của bạn: ${a.nhiem_vu}`,
-          maxTokens: 900,
+          maxTokens: 1600,
+          web: true,
         });
         reports.push({ ten: a.ten, text });
         push(`${a.ten} ← ${text.length.toLocaleString('vi-VN')} ký tự (${((Date.now() - t0) / 1000).toFixed(1)}s)`, 'ok');

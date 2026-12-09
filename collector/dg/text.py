@@ -54,6 +54,10 @@ def _to_float(num: str) -> float | None:
             num = num.replace(",", "")
     elif num.count(".") >= 2:
         num = num.replace(".", "")
+    elif "." in num:
+        left, _, right = num.partition(".")
+        if len(right) == 3 and left.isdigit() and right.isdigit() and int(left) >= 1:
+            num = left + right  # 2.374 -> 2374, 14.900 -> 14900, 30.000 -> 30000
     elif "," in num:
         left, _, right = num.partition(",")
         if len(right) == 3 and len(left) <= 3 and left.isdigit():
@@ -122,7 +126,7 @@ def parse_money(text: str) -> tuple[int | None, int | None, str]:
     return vnd, None, "total"
 
 
-_ACCEPT_PER_M2 = (50_000, 5_000_000_000)
+_ACCEPT_PER_M2 = (20_000, 5_000_000_000)
 
 
 def price_per_m2(price_vnd: int | None, area_m2: float | None, kind: str,

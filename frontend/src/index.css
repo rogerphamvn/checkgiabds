@@ -348,7 +348,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
   .field:focus, .input:focus { outline: none; border-color: rgba(232,180,74,0.6); box-shadow: 0 0 0 3px rgba(232,180,74,0.14); background: rgba(0,0,0,0.38); }
   .field::placeholder, .input::placeholder { color: #5F786D; }
   textarea.field, textarea.input { min-height: 96px; line-height: 1.55; resize: vertical; }
-  select.field, select.input { appearance: none; cursor: pointer; background-image: linear-gradient(45deg, transparent 50%, #93AA9F 50%), linear-gradient(135deg, #93AA9F 50%, transparent 50%); background-position: calc(100% - 17px) 52%, calc(100% - 12px) 52%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; padding-right: 2.1rem; }
+  select.field, select.input { -webkit-appearance: none; -moz-appearance: none; appearance: none; cursor: pointer; background-image: linear-gradient(45deg, transparent 50%, #93AA9F 50%), linear-gradient(135deg, #93AA9F 50%, transparent 50%); background-position: calc(100% - 17px) 52%, calc(100% - 12px) 52%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; padding-right: 2.2rem; }
   select.field option, select.input option { background: #0D1713; color: #E7EFEA; }
   .field-hero { min-height: 52px; font-size: 1rem; border-radius: 14px; background: rgba(0,0,0,0.38); }
 

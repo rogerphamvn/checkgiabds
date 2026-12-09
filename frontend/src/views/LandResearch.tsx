@@ -3,16 +3,19 @@ import { AlertTriangle, CheckCircle2, ExternalLink, Loader2, Play, Upload, XCirc
 import { Panel, SectionTitle, Stat, Empty } from '../components/Panel';
 import { useStore } from '../lib/store';
 import { createRecord } from '../lib/api';
-import { loadIndex } from '../lib/market';
+import { newProvinceNames } from '../lib/admin';
 import { runLandResearch, type LandRow, type ResearchResult, type Step } from '../lib/landResearch';
 
 const LAND_TYPE_OPTIONS = [
-  'Đất ở đô thị',
-  'Đất ở nông thôn',
-  'Đất cây lâu năm',
-  'Đất trồng lúa',
-  'Đất sản xuất kinh doanh',
-  'Đất thương mại dịch vụ',
+  'Đất ở đô thị (ODT)',
+  'Đất ở nông thôn (ONT)',
+  'Đất trồng cây lâu năm (CLN)',
+  'Đất trồng cây hằng năm (HNK)',
+  'Đất trồng lúa (LUC)',
+  'Đất nuôi trồng thủy sản (NTS)',
+  'Đất rừng sản xuất (RSX)',
+  'Đất thương mại dịch vụ (TMD)',
+  'Đất sản xuất kinh doanh (SKC)',
 ];
 
 export default function LandResearch() {
@@ -21,7 +24,7 @@ export default function LandResearch() {
   const [province, setProvince] = useState('');
   const [area, setArea] = useState('');
   const [landType, setLandType] = useState('');
-  const [maxRows, setMaxRows] = useState(30);
+  const [maxRows, setMaxRows] = useState(0);
   const [running, setRunning] = useState(false);
   const [steps, setSteps] = useState<Step[]>([]);
   const [result, setResult] = useState<ResearchResult | null>(null);
@@ -30,11 +33,11 @@ export default function LandResearch() {
   const [imported, setImported] = useState<string | null>(null);
 
   useEffect(() => {
-    loadIndex()
-      .then((d) => {
-        const names = d.provinces.map((p) => p.name).sort((a, b) => a.localeCompare(b, 'vi'));
-        setProvinces(names);
-        if (names.length && !province) setProvince(names[0]);
+    newProvinceNames()
+      .then((names) => {
+        const sorted = [...names].sort((a, b) => a.localeCompare(b, 'vi'));
+        setProvinces(sorted);
+        if (sorted.length && !province) setProvince(sorted[0]);
       })
       .catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -146,15 +149,17 @@ export default function LandResearch() {
             </select>
           </label>
           <label className="block">
-            <span className="label-xs">Số dòng tối đa</span>
-            <input
-              type="number"
-              min={5}
-              max={80}
+            <span className="label-xs">Độ sâu trích xuất</span>
+            <select
               className="input w-full mt-1"
               value={maxRows}
-              onChange={(e) => setMaxRows(Math.max(5, Math.min(80, Number(e.target.value) || 30)))}
-            />
+              onChange={(e) => setMaxRows(Number(e.target.value))}
+            >
+              <option value={0}>Không giới hạn (cào sâu toàn bộ)</option>
+              <option value={50}>Tối đa 50 dòng</option>
+              <option value={150}>Tối đa 150 dòng</option>
+              <option value={500}>Tối đa 500 dòng</option>
+            </select>
           </label>
         </div>
 

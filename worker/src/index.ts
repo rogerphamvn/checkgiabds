@@ -22,6 +22,7 @@ type Schema = Record<string, FieldType>;
 const COLLECTIONS: Record<string, Schema> = {
   listings: {
     source: 'text', url: 'text', title: 'text', addr: 'text', district: 'text', province: 'text',
+    province_new: 'text', ward: 'text', land_type: 'text', land_group: 'text',
     area_m2: 'number', price_vnd: 'number', price_per_m2: 'number', price_kind: 'text',
     posted_text: 'text', image: 'text', kind: 'text', collected_at: 'text', lat: 'number', lng: 'number',
   },
@@ -396,6 +397,265 @@ async function changePassword(env: Env, req: Request, id: string): Promise<Respo
   return json(userRecord({ ...u, updated: ts }));
 }
 
+// ---- mở rộng: bung link Google Maps, tìm tin rao bán live (Nhà Tốt công khai), tile-proxy cho cổng GIS .gov.vn
+const MAPS_HOSTS = new Set(['maps.app.goo.gl', 'goo.gl', 'maps.google.com', 'www.google.com', 'google.com', 'google.com.vn']);
+const TILE_PROXY_HOSTS = new Set([
+  'sqhkt-qlqh.tphcm.gov.vn',
+  'geodata-stnmt.tphcm.gov.vn',
+  'bando.tphcm.gov.vn',
+  'qhkhsdd.hanoi.gov.vn',
+  'thongtinquyhoachxaydung.danang.gov.vn',
+  'gis.khanhhoa.gov.vn',
+  'quyhoach-gis.tayninh.gov.vn',
+]);
+
+async function expandMapsLink(url: URL): Promise<Response> {
+  const target = (url.searchParams.get('url') || '').trim();
+  let cur = target;
+  for (let hop = 0; hop < 4; hop += 1) {
+    let parsed: URL;
+    try { parsed = new URL(cur); } catch { return err(400, 'URL không hợp lệ.'); }
+    if (!['http:', 'https:'].includes(parsed.protocol) || !MAPS_HOSTS.has(parsed.hostname.toLowerCase())) {
+      return err(400, 'Chỉ hỗ trợ link Google Maps.');
+    }
+    if (/@-?\d{1,2}\.\d+,-?\d{1,3}\.\d+|!3d-?\d{1,2}\.\d+!4d-?\d{1,3}\.\d+/.test(cur)) {
+      return json({ url: cur });
+    }
+    const r = await fetch(cur, { redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0' } });
+    const loc = r.headers.get('Location');
+    if (loc && r.status >= 300 && r.status < 400) {
+      cur = new URL(loc, cur).toString();
+      continue;
+    }
+    break;
+  }
+  return json({ url: cur });
+}
+
+async function tileProxy(url: URL): Promise<Response> {
+  let targetStr = '';
+  const tpl = url.searchParams.get('url');
+  const raw = url.searchParams.get('raw');
+  if (tpl) {
+    const z = url.searchParams.get('z') || '';
+    const x = url.searchParams.get('x') || '';
+    const y = url.searchParams.get('y') || '';
+    if (!/^\d+$/.test(z) || !/^\d+$/.test(x) || !/^\d+$/.test(y)) return err(400, 'z/x/y không hợp lệ.');
+    targetStr = tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+  } else if (raw) {
+    const t = new URL(raw);
+    for (const [k, v] of url.searchParams.entries()) {
+      if (k !== 'raw' && !t.searchParams.has(k)) t.searchParams.set(k, v);
+    }
+    targetStr = t.toString();
+  } else {
+    return err(400, 'Thiếu tham số url/raw.');
+  }
+  let parsed: URL;
+  try { parsed = new URL(targetStr); } catch { return err(400, 'URL tile không hợp lệ.'); }
+  if (!['http:', 'https:'].includes(parsed.protocol) || !TILE_PROXY_HOSTS.has(parsed.hostname.toLowerCase())) {
+    return err(403, 'Host không nằm trong danh sách cổng quy hoạch công khai được phép.');
+  }
+  const upstream = await fetch(parsed.toString(), {
+    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+  });
+  if (!upstream.ok) return new Response(null, { status: upstream.status });
+  return new Response(upstream.body, {
+    status: 200,
+    headers: {
+      'Content-Type': upstream.headers.get('Content-Type') || 'image/png',
+      'Cache-Control': 'public, max-age=86400',
+      'Access-Control-Allow-Origin': '*',
+    },
+  });
+}
+
+function vnNorm(s: string): string {
+  return (s || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/\b(tp|tinh|thanh pho|quan|huyen|thi xa|thi tran|phuong|xa)\b\.?/g, ' ')
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function vnSlug(s: string): string {
+  return (s || '')
+    .replace(/đ/g, 'd').replace(/Đ/g, 'D')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+}
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+function classifyChototLand(subject: string, body: string, ctLandType?: number, wardName?: string): { code: string; group: string } {
+  const blob = vnNorm(`${subject} ${body}`).slice(0, 2000);
+  const up = `${subject} ${body}`.toUpperCase();
+  const isPhuong = /^phường\b/i.test((wardName || '').trim());
+  const m = /\b(ODT|ONT|CLN|LUC|HNK|NTS|RSX|SKC|TMD)\b/.exec(up);
+  if (m) {
+    const code = m[1];
+    const group = ['ODT', 'ONT'].includes(code) ? 'o' : ['TMD', 'SKC'].includes(code) ? 'pnn' : 'nn';
+    return { code, group };
+  }
+  if (/dat lua|trong lua|ruong lua/.test(blob)) return { code: 'LUC', group: 'nn' };
+  if (/cay lau nam|lau nam|ca phe|cao su|sau rieng|cay an trai|dat vuon|nha vuon|dat ray|trang trai|xoai|buoi|chom chom|mit\b/.test(blob)) return { code: 'CLN', group: 'nn' };
+  if (/cay hang nam|hoa mau|rau mau/.test(blob)) return { code: 'HNK', group: 'nn' };
+  if (/thuy san|ao ca|nuoi tom|nuoi ca/.test(blob)) return { code: 'NTS', group: 'nn' };
+  if (/rung san xuat|lam nghiep/.test(blob)) return { code: 'RSX', group: 'nn' };
+  if (/kho xuong|nha xuong|dat cong nghiep|san xuat kinh doanh|sxkd/.test(blob)) return { code: 'SKC', group: 'pnn' };
+  if (/thuong mai|dich vu|shophouse|khach san/.test(blob)) return { code: 'TMD', group: 'pnn' };
+  if (ctLandType === 4 || /nong nghiep|dat ruong/.test(blob)) return { code: 'DAT_NN', group: 'nn' };
+  if (ctLandType === 3) return { code: 'SKC', group: 'pnn' };
+  if (ctLandType === 1 || /tho cu|dat o\b|dat nen/.test(blob)) return { code: isPhuong ? 'ODT' : 'ONT', group: 'o' };
+  return { code: 'DAT', group: 'dat' };
+}
+
+type CtRegions = Record<string, { name: string; area?: Record<string, { name: string }> }>;
+let ctRegionsCache: { at: number; regs: CtRegions } | null = null;
+async function loadChototRegions(): Promise<CtRegions> {
+  if (ctRegionsCache && Date.now() - ctRegionsCache.at < 12 * 3600 * 1000) return ctRegionsCache.regs;
+  const r = await fetch('https://gateway.chotot.com/v1/public/web-proxy-api/loadRegions', { headers: { 'User-Agent': 'Mozilla/5.0' } });
+  if (!r.ok) return {};
+  const j = (await r.json()) as { regionFollowId?: { entities?: { regions?: CtRegions } } };
+  const regs = j?.regionFollowId?.entities?.regions || {};
+  ctRegionsCache = { at: Date.now(), regs };
+  return regs;
+}
+
+async function liveSearch(url: URL): Promise<Response> {
+  const province = (url.searchParams.get('province') || '').trim();
+  const provinceOld = (url.searchParams.get('province_old') || '').trim();
+  const district = (url.searchParams.get('district') || '').trim();
+  const ward = (url.searchParams.get('ward') || '').trim();
+  const lat = Number(url.searchParams.get('lat'));
+  const lng = Number(url.searchParams.get('lng'));
+  const hasCoord = Number.isFinite(lat) && Number.isFinite(lng) && lat > 5 && lat < 25;
+
+  const regs = await loadChototRegions();
+  const provCandidates = [provinceOld, province].map(vnNorm).filter(Boolean);
+  let regionId = '';
+  let regionName = '';
+  let areaId = '';
+  let areaName = '';
+
+  for (const want of provCandidates) {
+    for (const [rk, rv] of Object.entries(regs)) {
+      if (vnNorm(rv.name) === want) {
+        regionId = rk;
+        regionName = rv.name;
+        if (district && rv.area) {
+          const wantD = vnNorm(district);
+          for (const [ak, av] of Object.entries(rv.area)) {
+            if (vnNorm(av.name) === wantD) { areaId = ak; areaName = av.name; break; }
+          }
+        }
+        break;
+      }
+    }
+    if (regionId) break;
+  }
+
+  if (!regionId) {
+    return json({ ok: false, source: 'nhatot.com', scope: '', items: [], note: 'Không khớp mã tỉnh/huyện.' });
+  }
+
+  type CtAd = {
+    list_id?: number; subject?: string; body?: string; price?: number; size?: number; size_unit?: number;
+    price_million_per_m2?: number; land_type?: number; area_name?: string; region_name?: string;
+    ward_name?: string; street_name?: string; date?: string; image?: string; latitude?: number; longitude?: number;
+  };
+  const fetchAds = async (extra: Record<string, string>): Promise<CtAd[]> => {
+    const qs = new URLSearchParams({ cg: '1040', st: 's,k', region_v2: regionId, ...extra });
+    if (areaId) qs.set('area_v2', areaId);
+    const r = await fetch(`https://gateway.chotot.com/v1/public/ad-listing?${qs.toString()}`, {
+      headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' },
+    });
+    if (!r.ok) return [];
+    const j = (await r.json()) as { ads?: CtAd[] };
+    return Array.isArray(j.ads) ? j.ads : [];
+  };
+
+  // Lấy đồng thời: tổng hợp mới nhất + đất nông nghiệp/CLN (land_type=4) + đất thổ cư (land_type=1)
+  const [generalAds, agriAds, resAds] = await Promise.all([
+    fetchAds({ limit: '45' }),
+    fetchAds({ limit: '25', land_type: '4' }),
+    fetchAds({ limit: '25', land_type: '1' }),
+  ]);
+
+  const seen = new Set<number>();
+  const items: Record<string, unknown>[] = [];
+  for (const ad of [...generalAds, ...agriAds, ...resAds]) {
+    if (!ad.list_id || seen.has(ad.list_id)) continue;
+    seen.add(ad.list_id);
+    const rawSize = Number(ad.size || 0);
+    const areaM2 = ad.size_unit === 2 ? rawSize * 10000 : rawSize;
+    const priceVnd = Number(ad.price || 0);
+    let ppm2 = areaM2 > 0 && priceVnd > 0 ? Math.round(priceVnd / areaM2) : 0;
+    if (!ppm2 && ad.price_million_per_m2) ppm2 = Math.round(Number(ad.price_million_per_m2) * 1_000_000);
+    if (areaM2 < 10 || areaM2 > 2_000_000 || ppm2 < 20_000 || ppm2 > 3_000_000_000) continue;
+
+    const lt = classifyChototLand(ad.subject || '', ad.body || '', ad.land_type, ad.ward_name);
+    const aSlug = vnSlug(ad.area_name || areaName || '');
+    const rSlug = vnSlug(ad.region_name || regionName || '');
+    const link = aSlug && rSlug
+      ? `https://www.nhatot.com/mua-ban-dat-${aSlug}-${rSlug}/${ad.list_id}.htm`
+      : `https://www.nhatot.com/${ad.list_id}.htm`;
+    const adLat = typeof ad.latitude === 'number' ? ad.latitude : null;
+    const adLng = typeof ad.longitude === 'number' ? ad.longitude : null;
+    const distKm = hasCoord && adLat && adLng ? Number(haversineKm(lat, lng, adLat, adLng).toFixed(2)) : null;
+
+    items.push({
+      id: `live-nt-${ad.list_id}`,
+      source: 'nhatot.com',
+      url: link,
+      title: ad.subject || '',
+      addr: [ad.street_name, ad.ward_name, ad.area_name, ad.region_name].filter(Boolean).join(', '),
+      ward: ad.ward_name || '',
+      district: ad.area_name || areaName || '',
+      province: ad.region_name || regionName || '',
+      province_new: province || ad.region_name || '',
+      land_type: lt.code,
+      land_group: lt.group,
+      area_m2: Math.round(areaM2 * 10) / 10,
+      price_vnd: priceVnd,
+      price_per_m2: ppm2,
+      price_kind: 'total',
+      posted_text: ad.date || '',
+      image: ad.image || '',
+      kind: lt.code,
+      collected_at: new Date().toISOString().slice(0, 10),
+      lat: adLat,
+      lng: adLng,
+      distance_km: distKm,
+    });
+  }
+
+  // Sắp xếp ưu tiên cùng xã -> gần nhất
+  const wantWard = vnNorm(ward);
+  items.sort((a, b) => {
+    const aw = wantWard && vnNorm(String(a.ward || '')) === wantWard ? 1 : 0;
+    const bw = wantWard && vnNorm(String(b.ward || '')) === wantWard ? 1 : 0;
+    if (aw !== bw) return bw - aw;
+    const ad = typeof a.distance_km === 'number' ? a.distance_km : 9999;
+    const bd = typeof b.distance_km === 'number' ? b.distance_km : 9999;
+    return ad - bd;
+  });
+
+  return json({
+    ok: true,
+    source: 'nhatot.com',
+    scope: areaName ? `${areaName}, ${regionName}` : regionName,
+    items,
+  });
+}
+
 async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   const path = url.pathname.replace(/\/+$/, '');
   const m = req.method.toUpperCase();
@@ -404,6 +664,9 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === '/api/health') {
     return json({ message: 'API is healthy.', code: 200, data: {} });
   }
+  if (path === '/api/expand-maps' && m === 'GET') return expandMapsLink(url);
+  if (path === '/api/live-search' && m === 'GET') return liveSearch(url);
+  if (path === '/api/tile-proxy' && m === 'GET') return tileProxy(url);
 
   // auth của tài khoản quản trị (collection `users`)
   if (path === '/api/collections/users/auth-with-password' && m === 'POST') return login(env, req);

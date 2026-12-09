@@ -67,11 +67,14 @@ export const GROUP_LABEL: Record<ZoneGroup, string> = {
 export type ZoneLayer = {
   id: string;
   name: string;
+  province?: string;
   group: ZoneGroup;
-  kind: 'xyz' | 'wms' | 'geojson';
-  /** xyz / geojson: URL template hoặc đường dẫn file */
+  kind: 'xyz' | 'wms' | 'arcgis' | 'geojson';
+  /** xyz / arcgis / geojson: URL template hoặc đường dẫn file */
   url?: string;
   subdomains?: string[];
+  tms?: boolean;
+  needs_proxy?: boolean;
   /** wms: tên layer trong service */
   wms_layers?: string;
   wms_version?: '1.1.1' | '1.3.0';
@@ -80,6 +83,8 @@ export type ZoneLayer = {
   fill_field?: string;
   color?: string;
   maxZoom?: number;
+  minZoom?: number;
+  test_point?: { lat: number; lng: number; zoom: number };
   /** thông tin nguồn — bắt buộc để người dùng biết số liệu từ đâu */
   source?: string;
   source_url?: string;

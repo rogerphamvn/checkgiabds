@@ -41,8 +41,8 @@ export function Stat({ label, value, sub, tone = 'default' }: { label: string; v
   return (
     <div className="panel-flat relative overflow-hidden p-3.5 sm:p-4 min-w-0">
       <span className={`absolute left-0 top-3 bottom-3 w-[3px] rounded-r ${TONE_BAR[tone]}`} aria-hidden />
-      <div className="label-xs mb-1.5 truncate" title={label}>{label}</div>
-      <div className={`num font-semibold leading-tight ${TONE_TEXT[tone]} break-words`} style={{ fontSize: 'var(--fs-stat)' }}>{value}</div>
+      <div className="label-xs mb-1.5 leading-snug" title={label}>{label}</div>
+      <div className={`num font-semibold leading-tight ${TONE_TEXT[tone]} break-words`} style={{ fontSize: 'clamp(1.05rem, 1.55vw, 1.42rem)' }}>{value}</div>
       {sub && <div className="text-mist-400 mt-1.5 leading-snug" style={{ fontSize: 'var(--fs-micro)' }}>{sub}</div>}
     </div>
   );
