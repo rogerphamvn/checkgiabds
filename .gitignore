@@ -1,0 +1,25 @@
+# Phụ thuộc / build tạm
+node_modules/
+__pycache__/
+*.pyc
+*.log
+
+# Dữ liệu runtime (không commit)
+var/
+backups/
+.env
+data/snapshot-*.json
+
+# Hệ điều hành
+.DS_Store
+Thumbs.db
+
+# Ghi chú: frontend/dist ĐƯỢC commit có chủ ý — để deploy được mà không cần Node.
+
+# Cloudflare / local
+.wrangler/
+.dev.vars
+_kit/
+giadat-deploy-kit.zip
+worker/node_modules/
+

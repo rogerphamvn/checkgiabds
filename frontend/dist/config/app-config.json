@@ -1,0 +1,23 @@
+{
+  "_doc": "CẤU HÌNH TRIỂN KHAI — điền sau khi deploy lên server của bạn. File này được phục vụ tĩnh tại /config/app-config.json (không chứa bí mật phía server). Để trống = dùng mặc định. API key AI nên nhập trong tab Cài đặt (chỉ lưu trên trình duyệt), KHÔNG nên điền ở đây.",
+  "pocketbase_url": "",
+  "admin_email": "",
+  "ai": {
+    "provider": "gemini",
+    "model": "gemini-2.5-flash",
+    "base_url": "",
+    "api_key": ""
+  },
+  "map": {
+    "google_api_key": "",
+    "note": "Tile Google công khai không cần key. Điền nếu bạn dùng Maps JS API riêng cho layer nâng cao."
+  },
+  "collector": {
+    "endpoint": "",
+    "note": "URL collector chạy trên VPS Việt Nam, ví dụ https://collector.ten-mien.vn"
+  },
+  "brand": {
+    "name": "Định Giá Đất",
+    "video_watermark": ""
+  }
+}

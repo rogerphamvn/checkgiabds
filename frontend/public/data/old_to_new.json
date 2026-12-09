@@ -1,0 +1,569 @@
+{
+ "Thành phố Hà Nội": {
+  "new": "Thành phố Hà Nội",
+  "score": 80,
+  "total": 486,
+  "runner": [
+   19,
+   "Tỉnh Tuyên Quang"
+  ]
+ },
+ "Tỉnh Hà Giang": {
+  "new": "Tỉnh Tuyên Quang",
+  "score": 68,
+  "total": 192,
+  "runner": [
+   9,
+   "Tỉnh Thanh Hóa"
+  ]
+ },
+ "Tỉnh Cao Bằng": {
+  "new": "Tỉnh Cao Bằng",
+  "score": 48,
+  "total": 154,
+  "runner": [
+   6,
+   "Tỉnh Phú Thọ"
+  ]
+ },
+ "Tỉnh Bắc Kạn": {
+  "new": "Tỉnh Thái Nguyên",
+  "score": 24,
+  "total": 108,
+  "runner": [
+   4,
+   "Tỉnh Phú Thọ"
+  ]
+ },
+ "Tỉnh Tuyên Quang": {
+  "new": "Tỉnh Tuyên Quang",
+  "score": 47,
+  "total": 136,
+  "runner": [
+   9,
+   "Tỉnh Thanh Hóa"
+  ]
+ },
+ "Tỉnh Lào Cai": {
+  "new": "Tỉnh Lào Cai",
+  "score": 45,
+  "total": 148,
+  "runner": [
+   8,
+   "Tỉnh Phú Thọ"
+  ]
+ },
+ "Tỉnh Điện Biên": {
+  "new": "Tỉnh Điện Biên",
+  "score": 42,
+  "total": 128,
+  "runner": [
+   4,
+   "Tỉnh Sơn La"
+  ]
+ },
+ "Tỉnh Lai Châu": {
+  "new": "Tỉnh Lai Châu",
+  "score": 37,
+  "total": 104,
+  "runner": [
+   2,
+   "Tỉnh Tuyên Quang"
+  ]
+ },
+ "Tỉnh Sơn La": {
+  "new": "Tỉnh Sơn La",
+  "score": 66,
+  "total": 197,
+  "runner": [
+   3,
+   "Tỉnh Phú Thọ"
+  ]
+ },
+ "Tỉnh Yên Bái": {
+  "new": "Tỉnh Lào Cai",
+  "score": 43,
+  "total": 164,
+  "runner": [
+   8,
+   "Tỉnh Tuyên Quang"
+  ]
+ },
+ "Tỉnh Hoà Bình": {
+  "new": "Tỉnh Phú Thọ",
+  "score": 32,
+  "total": 146,
+  "runner": [
+   9,
+   "Tỉnh Thanh Hóa"
+  ]
+ },
+ "Tỉnh Thái Nguyên": {
+  "new": "Tỉnh Thái Nguyên",
+  "score": 44,
+  "total": 167,
+  "runner": [
+   12,
+   "Tỉnh Thanh Hóa"
+  ]
+ },
+ "Tỉnh Lạng Sơn": {
+  "new": "Tỉnh Lạng Sơn",
+  "score": 59,
+  "total": 175,
+  "runner": [
+   10,
+   "Tỉnh Thái Nguyên"
+  ]
+ },
+ "Tỉnh Quảng Ninh": {
+  "new": "Tỉnh Quảng Ninh",
+  "score": 44,
+  "total": 167,
+  "runner": [
+   12,
+   "Tỉnh Thanh Hóa"
+  ]
+ },
+ "Tỉnh Bắc Giang": {
+  "new": "Tỉnh Bắc Ninh",
+  "score": 47,
+  "total": 190,
+  "runner": [
+   10,
+   "Tỉnh Thanh Hóa"
+  ]
+ },
+ "Tỉnh Phú Thọ": {
+  "new": "Tỉnh Phú Thọ",
+  "score": 65,
+  "total": 205,
+  "runner": [
+   13,
+   "Tỉnh Thanh Hóa"
+  ]
+ },
+ "Tỉnh Vĩnh Phúc": {
+  "new": "Tỉnh Phú Thọ",
+  "score": 26,
+  "total": 120,
+  "runner": [
+   7,
+   "Tỉnh Nghệ An"
+  ]
+ },
+ "Tỉnh Bắc Ninh": {
+  "new": "Tỉnh Bắc Ninh",
+  "score": 36,
+  "total": 120,
+  "runner": [
+   7,
+   "Tỉnh Phú Thọ"
+  ]
+ },
+ "Tỉnh Hải Dương": {
+  "new": "Thành phố Hải Phòng",
+  "score": 39,
+  "total": 192,
+  "runner": [
+   12,
+   "Tỉnh Phú Thọ"
+  ]
+ },
+ "Thành phố Hải Phòng": {
+  "new": "Thành phố Hải Phòng",
+  "score": 21,
+  "total": 163,
+  "runner": [
+   9,
+   "Tỉnh Ninh Bình"
+  ]
+ },
+ "Tỉnh Hưng Yên": {
+  "new": "Tỉnh Hưng Yên",
+  "score": 33,
+  "total": 139,
+  "runner": [
+   9,
+   "Tỉnh Nghệ An"
+  ]
+ },
+ "Tỉnh Thái Bình": {
+  "new": "Tỉnh Hưng Yên",
+  "score": 21,
+  "total": 228,
+  "runner": [
+   12,
+   "Tỉnh Phú Thọ"
+  ]
+ },
+ "Tỉnh Hà Nam": {
+  "new": "Tỉnh Ninh Bình",
+  "score": 13,
+  "total": 98,
+  "runner": [
+   7,
+   "Tỉnh Phú Thọ"
+  ]
+ },
+ "Tỉnh Nam Định": {
+  "new": "Tỉnh Ninh Bình",
+  "score": 31,
+  "total": 171,
+  "runner": [
+   10,
+   "Tỉnh Thanh Hóa"
+  ]
+ },
+ "Tỉnh Ninh Bình": {
+  "new": "Tỉnh Ninh Bình",
+  "score": 31,
+  "total": 124,
+  "runner": [
+   12,
+   "Tỉnh Thanh Hóa"
+  ]
+ },
+ "Tỉnh Thanh Hóa": {
+  "new": "Tỉnh Thanh Hóa",
+  "score": 135,
+  "total": 502,
+  "runner": [
+   23,
+   "Tỉnh Ninh Bình"
+  ]
+ },
+ "Tỉnh Nghệ An": {
+  "new": "Tỉnh Nghệ An",
+  "score": 64,
+  "total": 389,
+  "runner": [
+   18,
+   "Tỉnh Ninh Bình"
+  ]
+ },
+ "Tỉnh Hà Tĩnh": {
+  "new": "Tỉnh Hà Tĩnh",
+  "score": 45,
+  "total": 209,
+  "runner": [
+   6,
+   "Tỉnh Ninh Bình"
+  ]
+ },
+ "Tỉnh Quảng Bình": {
+  "new": "Tỉnh Quảng Trị",
+  "score": 14,
+  "total": 143,
+  "runner": [
+   8,
+   "Tỉnh Thanh Hóa"
+  ]
+ },
+ "Tỉnh Quảng Trị": {
+  "new": "Tỉnh Quảng Trị",
+  "score": 21,
+  "total": 116,
+  "runner": [
+   6,
+   "Tỉnh Thanh Hóa"
+  ]
+ },
+ "Thành phố Huế": {
+  "new": "Thành phố Huế",
+  "score": 16,
+  "total": 131,
+  "runner": [
+   11,
+   "Thành phố Hà Nội"
+  ]
+ },
+ "Thành phố Đà Nẵng": {
+  "new": "Thành phố Đà Nẵng",
+  "score": 5,
+  "total": 47,
+  "runner": [
+   3,
+   "Tỉnh Đắk Lắk"
+  ]
+ },
+ "Tỉnh Quảng Nam": {
+  "new": "Thành phố Đà Nẵng",
+  "score": 24,
+  "total": 230,
+  "runner": [
+   11,
+   "Thành phố Hồ Chí Minh"
+  ]
+ },
+ "Tỉnh Quảng Ngãi": {
+  "new": "Tỉnh Quảng Ngãi",
+  "score": 20,
+  "total": 167,
+  "runner": [
+   12,
+   "Thành phố Hồ Chí Minh"
+  ]
+ },
+ "Tỉnh Bình Định": {
+  "new": "Tỉnh Gia Lai",
+  "score": 20,
+  "total": 153,
+  "runner": [
+   9,
+   "Tỉnh Đồng Tháp"
+  ]
+ },
+ "Tỉnh Phú Yên": {
+  "new": "Tỉnh Đắk Lắk",
+  "score": 12,
+  "total": 106,
+  "runner": [
+   6,
+   "Tỉnh Đồng Nai"
+  ]
+ },
+ "Tỉnh Khánh Hòa": {
+  "new": "Tỉnh Khánh Hòa",
+  "score": 16,
+  "total": 131,
+  "runner": [
+   5,
+   "Tỉnh Đồng Nai"
+  ]
+ },
+ "Tỉnh Ninh Thuận": {
+  "new": "Tỉnh Khánh Hòa",
+  "score": 13,
+  "total": 61,
+  "runner": [
+   6,
+   "Thành phố Hồ Chí Minh"
+  ]
+ },
+ "Tỉnh Bình Thuận": {
+  "new": "Tỉnh Lâm Đồng",
+  "score": 30,
+  "total": 119,
+  "runner": [
+   10,
+   "Thành phố Hồ Chí Minh"
+  ]
+ },
+ "Tỉnh Kon Tum": {
+  "new": "Tỉnh Quảng Ngãi",
+  "score": 34,
+  "total": 100,
+  "runner": [
+   4,
+   "Tỉnh Gia Lai"
+  ]
+ },
+ "Tỉnh Gia Lai": {
+  "new": "Tỉnh Gia Lai",
+  "score": 68,
+  "total": 211,
+  "runner": [
+   6,
+   "Thành phố Hồ Chí Minh"
+  ]
+ },
+ "Tỉnh Đắk Lắk": {
+  "new": "Tỉnh Đắk Lắk",
+  "score": 57,
+  "total": 176,
+  "runner": [
+   7,
+   "Tỉnh Đồng Nai"
+  ]
+ },
+ "Tỉnh Đắk Nông": {
+  "new": "Tỉnh Lâm Đồng",
+  "score": 20,
+  "total": 71,
+  "runner": [
+   5,
+   "Thành phố Hồ Chí Minh"
+  ]
+ },
+ "Tỉnh Lâm Đồng": {
+  "new": "Tỉnh Lâm Đồng",
+  "score": 19,
+  "total": 135,
+  "runner": [
+   7,
+   "Thành phố Hà Nội"
+  ]
+ },
+ "Tỉnh Bình Phước": {
+  "new": "Tỉnh Đồng Nai",
+  "score": 40,
+  "total": 103,
+  "runner": [
+   14,
+   "Thành phố Hồ Chí Minh"
+  ]
+ },
+ "Tỉnh Tây Ninh": {
+  "new": "Tỉnh Tây Ninh",
+  "score": 37,
+  "total": 93,
+  "runner": [
+   11,
+   "Tỉnh Vĩnh Long"
+  ]
+ },
+ "Tỉnh Bình Dương": {
+  "new": "Thành phố Hồ Chí Minh",
+  "score": 31,
+  "total": 87,
+  "runner": [
+   14,
+   "Tỉnh An Giang"
+  ]
+ },
+ "Tỉnh Đồng Nai": {
+  "new": "Tỉnh Đồng Nai",
+  "score": 49,
+  "total": 154,
+  "runner": [
+   15,
+   "Thành phố Hồ Chí Minh"
+  ]
+ },
+ "Tỉnh Bà Rịa - Vũng Tàu": {
+  "new": "Thành phố Hồ Chí Minh",
+  "score": 28,
+  "total": 76,
+  "runner": [
+   5,
+   "Tỉnh Cà Mau"
+  ]
+ },
+ "Thành phố Hồ Chí Minh": {
+  "new": "Thành phố Hồ Chí Minh",
+  "score": 53,
+  "total": 174,
+  "runner": [
+   7,
+   "Tỉnh Đồng Tháp"
+  ]
+ },
+ "Tỉnh Long An": {
+  "new": "Tỉnh Tây Ninh",
+  "score": 53,
+  "total": 172,
+  "runner": [
+   15,
+   "Thành phố Hồ Chí Minh"
+  ]
+ },
+ "Tỉnh Tiền Giang": {
+  "new": "Tỉnh Đồng Tháp",
+  "score": 47,
+  "total": 151,
+  "runner": [
+   22,
+   "Thành phố Hồ Chí Minh"
+  ]
+ },
+ "Tỉnh Bến Tre": {
+  "new": "Tỉnh Vĩnh Long",
+  "score": 45,
+  "total": 144,
+  "runner": [
+   18,
+   "Thành phố Hồ Chí Minh"
+  ]
+ },
+ "Tỉnh Trà Vinh": {
+  "new": "Tỉnh Vĩnh Long",
+  "score": 40,
+  "total": 102,
+  "runner": [
+   9,
+   "Thành phố Hồ Chí Minh"
+  ]
+ },
+ "Tỉnh Vĩnh Long": {
+  "new": "Tỉnh Vĩnh Long",
+  "score": 34,
+  "total": 101,
+  "runner": [
+   14,
+   "Tỉnh Tây Ninh"
+  ]
+ },
+ "Tỉnh Đồng Tháp": {
+  "new": "Tỉnh Đồng Tháp",
+  "score": 39,
+  "total": 126,
+  "runner": [
+   16,
+   "Thành phố Hồ Chí Minh"
+  ]
+ },
+ "Tỉnh An Giang": {
+  "new": "Tỉnh An Giang",
+  "score": 49,
+  "total": 152,
+  "runner": [
+   23,
+   "Thành phố Hồ Chí Minh"
+  ]
+ },
+ "Tỉnh Kiên Giang": {
+  "new": "Tỉnh An Giang",
+  "score": 38,
+  "total": 137,
+  "runner": [
+   11,
+   "Tỉnh Vĩnh Long"
+  ]
+ },
+ "Thành phố Cần Thơ": {
+  "new": "Thành phố Cần Thơ",
+  "score": 32,
+  "total": 79,
+  "runner": [
+   13,
+   "Tỉnh Đồng Tháp"
+  ]
+ },
+ "Tỉnh Hậu Giang": {
+  "new": "Thành phố Cần Thơ",
+  "score": 29,
+  "total": 73,
+  "runner": [
+   8,
+   "Tỉnh Đồng Tháp"
+  ]
+ },
+ "Tỉnh Sóc Trăng": {
+  "new": "Thành phố Cần Thơ",
+  "score": 43,
+  "total": 101,
+  "runner": [
+   9,
+   "Tỉnh Vĩnh Long"
+  ]
+ },
+ "Tỉnh Bạc Liêu": {
+  "new": "Tỉnh Cà Mau",
+  "score": 18,
+  "total": 62,
+  "runner": [
+   6,
+   "Tỉnh Vĩnh Long"
+  ]
+ },
+ "Tỉnh Cà Mau": {
+  "new": "Tỉnh Cà Mau",
+  "score": 37,
+  "total": 98,
+  "runner": [
+   8,
+   "Thành phố Hồ Chí Minh"
+  ]
+ }
+}

@@ -1,0 +1,55 @@
+# Định Giá Đất — stack tối thiểu: PocketBase (API + dữ liệu) + nginx (frontend tĩnh)
+#
+#   cp .env.example .env && docker compose up -d --build
+#
+# Không chứa secret nào trong file này. Toàn bộ key AI nằm trong trình duyệt
+# của người dùng (localStorage), backend không giữ key.
+
+services:
+  pb:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.pb
+      args:
+        PB_VERSION: ${PB_VERSION:-0.23.12}
+    restart: unless-stopped
+    volumes:
+      - ./var/pb_data:/pb/pb_data
+      - ./var/pb_hooks:/pb/pb_hooks
+      - ./backups:/pb/backups
+    environment:
+      - TZ=${TZ:-Asia/Ho_Chi_Minh}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8090/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    # Không publish 8090 ra ngoài: chỉ nginx gọi nội bộ.
+    expose:
+      - "8090"
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+    restart: unless-stopped
+    depends_on:
+      pb:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-8080}:80"
+
+  # Bật khi cần HTTPS tự động: docker compose --profile tls up -d
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["tls"]
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./var/caddy_data:/data
+      - ./var/caddy_config:/config

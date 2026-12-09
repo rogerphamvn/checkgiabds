@@ -1,0 +1,27 @@
+# Caddy: tự động HTTPS (Let's Encrypt) + reverse proxy về nginx/app.
+# Dùng khi cloud/VPS của bạn không có load balancer làm TLS.
+#
+#   caddy run --config docker/Caddyfile
+#
+# Đổi dinhgia.example.com thành domain thật. Nếu chạy bằng docker compose,
+# service "caddy" đã map sẵn file này (xem docker-compose.yml).
+
+{
+    email admin@example.com
+}
+
+dinhgia.example.com {
+    encode gzip
+
+    # Nếu phía sau là service "web" (nginx) trong compose:
+    reverse_proxy web:80
+
+    # Nếu chạy trực tiếp PocketBase trên VPS (không docker), dùng dòng này thay dòng trên:
+    # reverse_proxy 127.0.0.1:8090
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
+}

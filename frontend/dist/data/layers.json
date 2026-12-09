@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "updated": "2026-12-09",
+  "layers": [],
+  "sources": [
+    {
+      "id": "qhviet",
+      "name": "QH Việt (qhviet.com)",
+      "url": "https://qhviet.com",
+      "provides": "Bản đồ quy hoạch sử dụng đất + kế hoạch sử dụng đất 63 tỉnh",
+      "status": "needs-account",
+      "kind_hint": "xyz",
+      "note": "Tile server riêng, dữ liệu trả sau khi đăng nhập — cần tài khoản của anh mới lấy được."
+    },
+    {
+      "id": "guland",
+      "name": "Guland.vn",
+      "url": "https://guland.vn",
+      "provides": "Quy hoạch theo dự án/khu vực, ranh đất",
+      "status": "blocked",
+      "kind_hint": "geojson",
+      "note": "Cloudflare chặn IP máy chủ; phải mở bằng trình duyệt thật trên IP Việt Nam."
+    },
+    {
+      "id": "bxd",
+      "name": "Hệ thống thông tin quy hoạch xây dựng (Bộ Xây dựng)",
+      "url": "https://quyhoach.xaydung.gov.vn",
+      "provides": "Quy hoạch xây dựng, quy hoạch phân khu cấp quốc gia",
+      "status": "needs-vn-ip",
+      "kind_hint": "wms",
+      "note": "Tên miền .gov.vn không phân giải được từ máy chủ ngoài Việt Nam."
+    },
+    {
+      "id": "tphcm",
+      "name": "GIS TP.HCM",
+      "url": "https://gis.tphcm.gov.vn",
+      "provides": "Quy hoạch sử dụng đất, quy hoạch xây dựng TP.HCM",
+      "status": "needs-account",
+      "kind_hint": "wms",
+      "note": "Cổng yêu cầu đăng nhập tài khoản trước khi xem lớp bản đồ."
+    },
+    {
+      "id": "monre",
+      "name": "Bộ Nông nghiệp & Môi trường (đất đai)",
+      "url": "https://monre.gov.vn",
+      "provides": "Văn bản, quyết định bảng giá đất, quy hoạch sử dụng đất cấp tỉnh",
+      "status": "needs-vn-ip",
+      "kind_hint": "geojson",
+      "note": "Không truy cập được từ máy chủ ngoài Việt Nam."
+    },
+    {
+      "id": "collector",
+      "name": "Bộ thu thập quy hoạch (chạy trên máy anh)",
+      "url": "https://dinhgia-m6q2.web.zaka.live",
+      "provides": "Tự cào ranh quy hoạch + bảng giá đất theo tỉnh, xuất GeoJSON nạp vào app",
+      "status": "planned",
+      "kind_hint": "geojson",
+      "note": "Cần chạy trên IP Việt Nam (máy anh hoặc VPS VN)."
+    }
+  ]
+}

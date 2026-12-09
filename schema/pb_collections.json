@@ -1,0 +1,259 @@
+[
+  {
+    "name": "listings",
+    "type": "base",
+    "listRule": "",
+    "viewRule": "",
+    "createRule": "@request.auth.email = \"quantri@example.com\"",
+    "updateRule": "@request.auth.email = \"quantri@example.com\"",
+    "deleteRule": "@request.auth.email = \"quantri@example.com\"",
+    "fields": [
+      {
+        "name": "source",
+        "type": "text"
+      },
+      {
+        "name": "url",
+        "type": "text"
+      },
+      {
+        "name": "title",
+        "type": "text"
+      },
+      {
+        "name": "addr",
+        "type": "text"
+      },
+      {
+        "name": "district",
+        "type": "text"
+      },
+      {
+        "name": "province",
+        "type": "text"
+      },
+      {
+        "name": "area_m2",
+        "type": "number"
+      },
+      {
+        "name": "price_vnd",
+        "type": "number"
+      },
+      {
+        "name": "price_per_m2",
+        "type": "number"
+      },
+      {
+        "name": "price_kind",
+        "type": "text"
+      },
+      {
+        "name": "posted_text",
+        "type": "text"
+      },
+      {
+        "name": "image",
+        "type": "text"
+      },
+      {
+        "name": "kind",
+        "type": "text"
+      },
+      {
+        "name": "collected_at",
+        "type": "text"
+      },
+      {
+        "name": "lat",
+        "type": "number"
+      },
+      {
+        "name": "lng",
+        "type": "number"
+      },
+      {
+        "name": "created",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": false
+      },
+      {
+        "name": "updated",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": true
+      }
+    ]
+  },
+  {
+    "name": "land_prices",
+    "type": "base",
+    "listRule": "",
+    "viewRule": "",
+    "createRule": "@request.auth.email = \"quantri@example.com\"",
+    "updateRule": "@request.auth.email = \"quantri@example.com\"",
+    "deleteRule": "@request.auth.email = \"quantri@example.com\"",
+    "fields": [
+      {
+        "name": "province",
+        "type": "text"
+      },
+      {
+        "name": "province_old",
+        "type": "text"
+      },
+      {
+        "name": "ward",
+        "type": "text"
+      },
+      {
+        "name": "district_old",
+        "type": "text"
+      },
+      {
+        "name": "road",
+        "type": "text"
+      },
+      {
+        "name": "segment",
+        "type": "text"
+      },
+      {
+        "name": "land_type",
+        "type": "text"
+      },
+      {
+        "name": "price_per_m2",
+        "type": "number"
+      },
+      {
+        "name": "decision_no",
+        "type": "text"
+      },
+      {
+        "name": "effective_date",
+        "type": "text"
+      },
+      {
+        "name": "source_url",
+        "type": "text"
+      },
+      {
+        "name": "note",
+        "type": "text"
+      },
+      {
+        "name": "is_sample",
+        "type": "bool"
+      },
+      {
+        "name": "created",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": false
+      },
+      {
+        "name": "updated",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": true
+      }
+    ]
+  },
+  {
+    "name": "agent_runs",
+    "type": "base",
+    "listRule": "",
+    "viewRule": "",
+    "createRule": "@request.auth.email = \"quantri@example.com\"",
+    "updateRule": "@request.auth.email = \"quantri@example.com\"",
+    "deleteRule": "@request.auth.email = \"quantri@example.com\"",
+    "fields": [
+      {
+        "name": "query",
+        "type": "text"
+      },
+      {
+        "name": "provider",
+        "type": "text"
+      },
+      {
+        "name": "model",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "text"
+      },
+      {
+        "name": "duration_ms",
+        "type": "number"
+      },
+      {
+        "name": "result",
+        "type": "text",
+        "max": 30000
+      },
+      {
+        "name": "created",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": false
+      },
+      {
+        "name": "updated",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": true
+      }
+    ]
+  },
+  {
+    "name": "saved_points",
+    "type": "base",
+    "listRule": "",
+    "viewRule": "",
+    "createRule": "",
+    "updateRule": "",
+    "deleteRule": "",
+    "fields": [
+      {
+        "name": "name",
+        "type": "text"
+      },
+      {
+        "name": "lat",
+        "type": "number"
+      },
+      {
+        "name": "lng",
+        "type": "number"
+      },
+      {
+        "name": "addr",
+        "type": "text"
+      },
+      {
+        "name": "province",
+        "type": "text"
+      },
+      {
+        "name": "note",
+        "type": "text"
+      },
+      {
+        "name": "created",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": false
+      },
+      {
+        "name": "updated",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": true
+      }
+    ]
+  }
+]
