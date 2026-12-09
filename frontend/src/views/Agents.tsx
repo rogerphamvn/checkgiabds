@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
-  Bot, Loader2, PlayCircle, Save, ShieldCheck, AlertTriangle, Trash2, Plus,
-  KeyRound, Copy, Check, Send, Sparkles, Lock, Globe, Terminal, ExternalLink,
+  Loader2, ShieldCheck, AlertTriangle, Trash2, Plus,
+  KeyRound, Copy, Check, Sparkles, Lock, Globe, Terminal, ExternalLink,
+  MessageCircle, ChevronDown, ChevronUp, LogIn,
 } from 'lucide-react';
 import { Panel, SectionTitle, Stat, Empty } from '../components/Panel';
 import { useStore } from '../lib/store';
@@ -15,40 +16,97 @@ type ServerProvider = {
   api_key_masked: string; has_key: boolean; is_active: boolean; purpose: string; updated: string;
 };
 type McpToken = { id: string; label: string; prefix: string; last_used: string; created: string };
-type ChatMsg = {
-  id: string; question: string; answer: string; provider: string; model: string; created: string;
-  citations?: { title: string; url: string; kind: string }[];
+
+type ProviderCard = {
+  id: string;
+  label: string;
+  badge: string;
+  desc: string;
+  model: string;
+  base_url: string;
+  oauthPkce?: boolean;
+  keyPortalUrl: string;
+  keyPortalText: string;
 };
 
-const QUICK_PRESETS = [
-  { id: 'google_ultra', label: 'Google AI Ultra', model: 'gemini-2.5-pro', base_url: 'https://generativelanguage.googleapis.com/v1beta' },
-  { id: 'claude', label: 'Anthropic Claude', model: 'claude-sonnet-4-5', base_url: 'https://api.anthropic.com/v1' },
-  { id: 'codex', label: 'OpenAI / Codex', model: 'gpt-5-codex', base_url: 'https://api.openai.com/v1' },
-  { id: 'openrouter', label: 'OpenRouter', model: 'perplexity/sonar-deep-research', base_url: 'https://openrouter.ai/api/v1' },
-  { id: 'treg', label: 'Treg.to', model: 'claude-sonnet-4-5', base_url: 'https://treg.to/v1' },
+const SIMPLE_PROVIDERS: ProviderCard[] = [
+  {
+    id: 'openrouter',
+    label: 'OpenRouter (Khuyên dùng · Login Gmail 1 chạm)',
+    badge: 'OAuth Gmail 1 chạm',
+    desc: 'Bấm 1 nút đăng nhập bằng tài khoản Gmail → dùng chung cả Claude, Google Gemini, OpenAI Codex/GPT & Perplexity Deep Research.',
+    model: 'perplexity/sonar-deep-research',
+    base_url: 'https://openrouter.ai/api/v1',
+    oauthPkce: true,
+    keyPortalUrl: 'https://openrouter.ai/keys',
+    keyPortalText: 'Mở OpenRouter bằng Gmail',
+  },
+  {
+    id: 'google_ultra',
+    label: 'Google AI Ultra / Gemini',
+    badge: 'Google Search',
+    desc: 'Đăng nhập Gmail trên Google AI Studio để lấy 1 key duy nhất (hỗ trợ Gemini 2.5 Pro + Google Search).',
+    model: 'gemini-2.5-pro',
+    base_url: 'https://generativelanguage.googleapis.com/v1beta',
+    keyPortalUrl: 'https://aistudio.google.com/apikey',
+    keyPortalText: 'Đăng nhập Gmail lấy key Google AI',
+  },
+  {
+    id: 'claude',
+    label: 'Anthropic Claude',
+    badge: 'Phân tích sâu',
+    desc: 'Đăng nhập Gmail tại Anthropic Console để cấp key cho Claude Sonnet / Opus.',
+    model: 'claude-sonnet-4-5',
+    base_url: 'https://api.anthropic.com/v1',
+    keyPortalUrl: 'https://console.anthropic.com/settings/keys',
+    keyPortalText: 'Đăng nhập Gmail lấy key Claude',
+  },
+  {
+    id: 'codex',
+    label: 'OpenAI / Codex',
+    badge: 'GPT-5 / Codex',
+    desc: 'Đăng nhập Gmail tại OpenAI Platform để cấp key cho GPT-5 / Codex.',
+    model: 'gpt-5-codex',
+    base_url: 'https://api.openai.com/v1',
+    keyPortalUrl: 'https://platform.openai.com/api-keys',
+    keyPortalText: 'Đăng nhập Gmail lấy key OpenAI',
+  },
+  {
+    id: 'treg',
+    label: 'Treg.to Gateway',
+    badge: 'treg.to/v1',
+    desc: 'Đăng nhập Treg.to và dán API key để dùng endpoint https://treg.to/v1 cho research chuyên sâu.',
+    model: 'claude-sonnet-4-5',
+    base_url: 'https://treg.to/v1',
+    keyPortalUrl: 'https://treg.to',
+    keyPortalText: 'Mở trang đăng nhập Treg.to',
+  },
 ];
 
-const CHAT_SAMPLES = [
-  'Giá đất đường Nguyễn Văn Linh TP.HCM hiện nay bao nhiêu? Tách rõ giá nhà nước và thị trường.',
-  'Đất ODT khu vực Phan Thiết Mũi Né đang rao bán trung vị bao nhiêu?',
-  'Tra giá đất đường Lê Lợi Đà Nẵng và biến động khu vực Hải Châu.',
-  'Đất cây lâu năm CLN ở Đồng Nai hiện rao bán khoảng bao nhiêu tiền/m²?',
-];
+// PKCE helper cho OpenRouter 1-click Gmail OAuth
+async function startOpenRouterGmailLogin() {
+  const arr = crypto.getRandomValues(new Uint8Array(32));
+  const verifier = btoa(String.fromCharCode(...arr)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  const challenge = btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  sessionStorage.setItem('dgd_or_pkce_verifier', verifier);
+  const callback = `${window.location.origin}/#agents`;
+  const url = `https://openrouter.ai/auth?callback_url=${encodeURIComponent(callback)}&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256`;
+  window.location.href = url;
+}
 
 export default function Agents() {
   const { settings, setSettings } = useStore();
-  const [subTab, setSubTab] = useState<'chat' | 'providers' | 'research' | 'mcp'>('chat');
+  const [subTab, setSubTab] = useState<'providers' | 'research' | 'mcp'>('providers');
 
-  // --- Server-side Multi-Provider Hub ---
+  // --- Server-side Multi-Provider Hub (đơn giản 2 bước) ---
   const [providers, setProviders] = useState<ServerProvider[]>([]);
-  const [form, setForm] = useState({
-    label: 'Google AI Ultra',
-    provider: 'google_ultra',
-    model: 'gemini-2.5-pro',
-    base_url: 'https://generativelanguage.googleapis.com/v1beta',
-    api_key: '',
-    is_active: true,
-  });
+  const [selectedId, setSelectedId] = useState<string>('openrouter');
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [customModel, setCustomModel] = useState('perplexity/sonar-deep-research');
+  const [customBaseUrl, setCustomBaseUrl] = useState('https://openrouter.ai/api/v1');
+  const [customLabel, setCustomLabel] = useState('OpenRouter (Gmail)');
   const [provBusy, setProvBusy] = useState(false);
   const [provMsg, setProvMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -65,11 +123,6 @@ export default function Agents() {
   const [resOut, setResOut] = useState<string | null>(null);
   const [resMeta, setResMeta] = useState<string>('');
 
-  // --- Super Admin Internal Valuation Chatbot ---
-  const [chatHistory, setChatHistory] = useState<ChatMsg[]>([]);
-  const [chatInput, setChatInput] = useState('');
-  const [chatBusy, setChatBusy] = useState(false);
-
   // --- Runs ---
   const [runs, setRuns] = useState<Run[]>([]);
 
@@ -82,41 +135,96 @@ export default function Agents() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (d?.items) setMcpTokens(d.items); })
       .catch(() => {});
-    fetch('/api/admin/chat/history', { headers: authHeaders() })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (d?.items) setChatHistory(d.items); })
-      .catch(() => {});
     fetchAll<Run>('agent_runs', '', '-created').then((r) => setRuns(r.slice(0, 15))).catch(() => {});
   };
 
   useEffect(() => { loadAll(); }, []);
 
-  const cfg = PROVIDERS.find((p) => p.id === form.provider) ?? PROVIDERS[0];
+  // Tự động hoàn tất OpenRouter OAuth PKCE khi vừa đăng nhập bằng Gmail quay về (?code=...)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    const verifier = sessionStorage.getItem('dgd_or_pkce_verifier');
+    if (!code || !verifier) return;
+    sessionStorage.removeItem('dgd_or_pkce_verifier');
+    // Xoá ?code trên URL cho sạch
+    window.history.replaceState(null, '', `${window.location.pathname}#agents`);
+    setProvBusy(true);
+    setProvMsg({ ok: true, text: 'Đang hoàn tất kết nối Gmail qua OpenRouter…' });
+    fetch('https://openrouter.ai/api/v1/auth/keys', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, code_verifier: verifier, code_challenge_method: 'S256' }),
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`OpenRouter HTTP ${r.status}`))))
+      .then(async (d: { key?: string }) => {
+        if (!d.key) throw new Error('OpenRouter không trả về key.');
+        const r = await fetch('/api/admin/providers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authHeaders() },
+          body: JSON.stringify({
+            label: 'OpenRouter (Gmail OAuth)',
+            provider: 'openrouter',
+            model: 'perplexity/sonar-deep-research',
+            base_url: 'https://openrouter.ai/api/v1',
+            api_key: d.key,
+            is_active: true,
+          }),
+        });
+        const saved = await r.json();
+        if (!r.ok) throw new Error(saved.message || `HTTP ${r.status}`);
+        setProviders(saved.items || []);
+        const nextLocal = { ...settings, provider: 'openrouter', model: 'perplexity/sonar-deep-research', api_key: d.key, base_url: 'https://openrouter.ai/api/v1' };
+        saveSettings(nextLocal).then((s) => setSettings({ ...nextLocal, id: s.id ?? nextLocal.id })).catch(() => {});
+        setProvMsg({ ok: true, text: 'Đã đăng nhập Gmail qua OpenRouter thành công và tự kích hoạt cho Live Chat + Deep Research!' });
+      })
+      .catch((e) => setProvMsg({ ok: false, text: e instanceof Error ? e.message : 'Kết nối OpenRouter thất bại.' }))
+      .finally(() => setProvBusy(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const currentCard = SIMPLE_PROVIDERS.find((p) => p.id === selectedId) ?? SIMPLE_PROVIDERS[0];
+  const cfg = PROVIDERS.find((p) => p.id === selectedId) ?? PROVIDERS[0];
   const activeServerProv = providers.find((p) => p.is_active) || providers[0];
 
+  const selectCard = (c: ProviderCard) => {
+    setSelectedId(c.id);
+    setCustomLabel(c.label.split(' (')[0]);
+    setCustomModel(c.model);
+    setCustomBaseUrl(c.base_url);
+    setProvMsg(null);
+  };
+
   const doSaveProvider = async () => {
-    if (!form.api_key.trim()) {
-      setProvMsg({ ok: false, text: 'Vui lòng dán API key / token trước khi lưu.' });
+    if (!apiKeyInput.trim()) {
+      setProvMsg({ ok: false, text: 'Vui lòng dán API key vào ô bên trên rồi bấm Kết nối.' });
       return;
     }
     setProvBusy(true);
     setProvMsg(null);
     try {
+      const payload = {
+        label: customLabel.trim() || currentCard.label.split(' (')[0],
+        provider: selectedId,
+        model: customModel.trim() || currentCard.model,
+        base_url: customBaseUrl.trim() || currentCard.base_url,
+        api_key: apiKeyInput.trim(),
+        is_active: true,
+      };
       const r = await fetch('/api/admin/providers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
-        body: JSON.stringify(form),
+        body: JSON.stringify(payload),
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.message || `HTTP ${r.status}`);
       setProviders(d.items || []);
-      // Đồng bộ luôn localStorage cho phần thẩm định trực tiếp nếu là Google/OpenRouter/Treg
-      if (['google_ultra', 'gemini', 'openrouter', 'treg', 'perplexity', 'openai', 'codex', 'custom'].includes(form.provider)) {
-        const nextLocal = { ...settings, provider: form.provider, model: form.model, api_key: form.api_key, base_url: form.base_url };
+      if (['google_ultra', 'gemini', 'openrouter', 'treg', 'perplexity', 'openai', 'codex', 'custom'].includes(selectedId)) {
+        const nextLocal = { ...settings, provider: selectedId, model: payload.model, api_key: payload.api_key, base_url: payload.base_url };
         saveSettings(nextLocal).then((s) => setSettings({ ...nextLocal, id: s.id ?? nextLocal.id })).catch(() => {});
       }
-      setForm({ ...form, api_key: '' });
-      setProvMsg({ ok: true, text: `Đã lưu tài khoản ${form.label} vào kho bảo mật Super Admin (key được ẩn hoàn toàn khỏi user thường).` });
+      setApiKeyInput('');
+      setProvMsg({ ok: true, text: `Đã kết nối ${payload.label} (${payload.model}) và kích hoạt mặc định cho Live Chat & Deep Research.` });
     } catch (e) {
       setProvMsg({ ok: false, text: e instanceof Error ? e.message : 'Lưu thất bại.' });
     } finally {
@@ -131,7 +239,7 @@ export default function Agents() {
       const r = await fetch('/api/admin/providers/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
-        body: JSON.stringify(id ? { id } : { provider: form.provider, model: form.model, base_url: form.base_url, api_key: form.api_key }),
+        body: JSON.stringify(id ? { id } : { provider: selectedId, model: customModel, base_url: customBaseUrl, api_key: apiKeyInput }),
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.message || `HTTP ${r.status}`);
@@ -197,48 +305,6 @@ export default function Agents() {
     }
   };
 
-  const doSendChat = async (qOverride?: string) => {
-    const q = (qOverride ?? chatInput).trim();
-    if (!q || chatBusy) return;
-    setChatBusy(true);
-    setChatInput('');
-    try {
-      const r = await fetch('/api/admin/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() },
-        body: JSON.stringify({ question: q }),
-      });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.message || `HTTP ${r.status}`);
-      setChatHistory((prev) => [
-        ...prev,
-        {
-          id: `tmp-${Date.now()}`,
-          question: q,
-          answer: d.answer,
-          provider: d.provider || 'internal-rag',
-          model: d.model || 'd1-direct',
-          created: new Date().toISOString(),
-          citations: d.citations || [],
-        },
-      ]);
-    } catch (e) {
-      setChatHistory((prev) => [
-        ...prev,
-        {
-          id: `err-${Date.now()}`,
-          question: q,
-          answer: `Lỗi: ${e instanceof Error ? e.message : 'Không gửi được câu hỏi.'}`,
-          provider: 'error',
-          model: '',
-          created: new Date().toISOString(),
-        },
-      ]);
-    } finally {
-      setChatBusy(false);
-    }
-  };
-
   const copyText = (key: string, text: string) => {
     navigator.clipboard?.writeText(text).catch(() => {});
     setCopiedKey(key);
@@ -251,9 +317,7 @@ export default function Agents() {
       mcpServers: {
         'checkgiabds-valuation': {
           url: `${mcpOrigin}/api/mcp`,
-          headers: {
-            Authorization: `Bearer ${newRawToken || 'MCP_TOKEN_CUA_BAN'}`,
-          },
+          headers: { Authorization: `Bearer ${newRawToken || 'MCP_TOKEN_CUA_BAN'}` },
         },
       },
     },
@@ -263,7 +327,6 @@ export default function Agents() {
 
   return (
     <div className="space-y-4">
-      {/* Thanh chuyển 4 phân hệ Super Admin AI */}
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -271,23 +334,25 @@ export default function Agents() {
               <ShieldCheck className="w-3.5 h-3.5" /> Trung tâm AI &amp; MCP · Chỉ Super Admin
             </div>
             <h1 className="font-display font-extrabold text-mist-50 mt-0.5" style={{ fontSize: 'var(--fs-h2)' }}>
-              AI Agent · Chatbot Nội Bộ · MCP Server
+              Kết nối AI · Research Sâu · MCP Server
             </h1>
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             <span className={`chip ${activeServerProv ? 'chip-jade' : 'chip-gold'}`}>
-              {activeServerProv ? `Active: ${activeServerProv.label}` : 'Chế độ RAG D1 trực tiếp'}
+              {activeServerProv ? `Active: ${activeServerProv.label}` : 'RAG D1 trực tiếp'}
             </span>
-            <span className="chip">
-              <Lock className="w-3 h-3 text-gold-400" /> Anti-Leak 3 lớp
-            </span>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('dgd:open-live-chat'))}
+              className="btn btn-gold !min-h-[36px] py-1.5 px-3.5"
+              style={{ fontSize: 'var(--fs-micro)' }}
+            >
+              <MessageCircle className="w-4 h-4" /> Mở Live Chat Định Giá
+            </button>
           </div>
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" onClick={() => setSubTab('chat')} className={`btn ${subTab === 'chat' ? 'btn-gold' : 'btn-ghost'} !min-h-[38px] py-1.5 px-3.5`}>
-            <Sparkles className="w-4 h-4" /> Chatbot định giá (Super Admin)
-          </button>
           <button type="button" onClick={() => setSubTab('providers')} className={`btn ${subTab === 'providers' ? 'btn-gold' : 'btn-ghost'} !min-h-[38px] py-1.5 px-3.5`}>
             <KeyRound className="w-4 h-4" /> Tài khoản AI ({providers.length})
           </button>
@@ -300,162 +365,155 @@ export default function Agents() {
         </div>
       </Panel>
 
-      {/* ============================================================ TAB 1: CHATBOT ĐỊNH GIÁ NỘI BỘ */}
-      {subTab === 'chat' && (
-        <Panel>
-          <SectionTitle
-            kicker="Truy xuất trực tiếp 155k+ bảng giá NN · 28.5k+ tin rao · Tin nóng hôm nay"
-            title="Chatbot tra giá đất nội bộ (Chỉ Super Admin)"
-            right={<span className="chip chip-jade"><Lock className="w-3 h-3" /> Khoá chống rò rỉ dữ liệu &amp; API</span>}
-          />
-          <p className="text-mist-300 mb-3" style={{ fontSize: 'var(--fs-small)' }}>
-            Hỏi trực tiếp bằng tiếng Việt tự nhiên. Agent tự tra bảng giá nhà nước + giá thị trường (trung vị, P25–P75) mới nhất trong kho nội bộ để trả lời.
-            <span className="text-gold-400"> Hệ thống khoá chặt 3 lớp: nghiêm cấm tiết lộ API key, tài khoản, mật khẩu, token hay cấu trúc kỹ thuật nội bộ.</span>
-          </p>
-
-          <div className="flex flex-wrap gap-1.5 mb-3">
-            {CHAT_SAMPLES.map((s) => (
-              <button key={s} type="button" className="chip text-left" onClick={() => doSendChat(s)}>
-                <Bot className="w-3 h-3 text-gold-400 shrink-0" /> <span className="truncate max-w-[320px]">{s}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1 mb-3">
-            {chatHistory.length === 0 ? (
-              <Empty title="Chưa có hội thoại nào" hint="Gõ câu hỏi định giá đất hoặc bấm một gợi ý phía trên — chạy được ngay cả khi chưa gắn API key LLM." />
-            ) : (
-              chatHistory.map((m) => (
-                <div key={m.id} className="space-y-2">
-                  <div className="ml-auto max-w-[85%] rounded-2xl px-3.5 py-2.5 bg-gold-500/15 border border-gold-500/30 text-mist-50" style={{ fontSize: 'var(--fs-small)' }}>
-                    {m.question}
-                  </div>
-                  <div className="mr-auto max-w-[94%] panel-flat p-3.5 space-y-2">
-                    <div className="flex items-center gap-2 text-mist-400" style={{ fontSize: '11px' }}>
-                      <Bot className="w-3.5 h-3.5 text-jade-400" />
-                      <span className="font-semibold text-jade-400">Trợ lý Định Giá Đất</span>
-                      <span>·</span>
-                      <span className="font-mono">{m.provider}{m.model ? ` / ${m.model}` : ''}</span>
-                    </div>
-                    <div className="text-mist-100 whitespace-pre-wrap leading-relaxed" style={{ fontSize: 'var(--fs-small)' }}>
-                      {m.answer}
-                    </div>
-                    {m.citations && m.citations.length > 0 && (
-                      <div className="pt-2 border-t border-white/[0.06] flex flex-wrap gap-1.5">
-                        {m.citations.map((c, idx) => (
-                          <a key={idx} href={c.url} target="_blank" rel="noreferrer" className="chip !py-0.5 !px-2 hover:border-gold-500/40" style={{ fontSize: '11px' }}>
-                            <ExternalLink className="w-3 h-3 text-gold-400" /> {c.title}
-                          </a>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => { e.preventDefault(); doSendChat(); }}
-          >
-            <input
-              className="field flex-1"
-              placeholder="Hỏi giá đất bất kỳ (VD: Giá đất đường Nguyễn Hữu Thọ Nhà Bè? Đất ODT Mũi Né bao nhiêu?)…"
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              disabled={chatBusy}
-            />
-            <button type="submit" className="btn btn-gold px-5" disabled={chatBusy || !chatInput.trim()}>
-              {chatBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Gửi
-            </button>
-          </form>
-        </Panel>
-      )}
-
-      {/* ============================================================ TAB 2: ĐA TÀI KHOẢN AI */}
+      {/* ============================================================ TAB 1: KẾT NỐI ĐƠN GIẢN 2 BƯỚC */}
       {subTab === 'providers' && (
         <div className="space-y-4">
           <Panel>
             <SectionTitle
-              kicker="Thêm tài khoản AI cho Super Admin"
-              title="Kết nối Google AI Ultra · Claude · Codex · OpenRouter · Treg.to"
+              kicker="Bước 1 · Chọn nhà cung cấp → Bước 2 · Đăng nhập Gmail kết nối"
+              title="Kết nối tài khoản AI đơn giản"
+              right={<span className="chip chip-jade"><Lock className="w-3 h-3" /> Chỉ Super Admin</span>}
             />
-            <div className="flex flex-wrap gap-1.5 mb-4">
-              {QUICK_PRESETS.map((pr) => (
+
+            {/* Bước 1: 5 thẻ chọn nhà cung cấp trực quan */}
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 mb-4">
+              {SIMPLE_PROVIDERS.map((c) => {
+                const active = selectedId === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => selectCard(c)}
+                    className={`text-left p-3.5 rounded-2xl border transition ${
+                      active
+                        ? 'bg-gold-500/12 border-gold-400/60 shadow-lg'
+                        : 'bg-white/[0.025] border-white/[0.08] hover:border-white/20'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="font-semibold text-mist-50 text-sm">{c.label.split(' (')[0]}</span>
+                      <span className={`chip !py-0.5 !px-2 ${c.oauthPkce ? 'chip-jade' : active ? 'chip-gold' : ''}`} style={{ fontSize: '10px' }}>
+                        {c.badge}
+                      </span>
+                    </div>
+                    <p className="text-mist-400 leading-relaxed" style={{ fontSize: '11.5px' }}>{c.desc}</p>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Bước 2: Hành động kết nối gọn gàng */}
+            <div className="panel-flat p-4 space-y-3 border border-gold-500/25">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-mist-100 font-semibold text-sm flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-gold-400" /> Kết nối {currentCard.label.split(' (')[0]}
+                  </div>
+                  <div className="text-mist-400" style={{ fontSize: 'var(--fs-micro)' }}>
+                    Model mặc định: <span className="font-mono text-gold-400">{customModel}</span>
+                  </div>
+                </div>
                 <button
-                  key={pr.id}
                   type="button"
-                  onClick={() => setForm({ ...form, label: pr.label, provider: pr.id, model: pr.model, base_url: pr.base_url })}
-                  className={`chip ${form.provider === pr.id ? 'chip-gold' : ''}`}
+                  onClick={() => setShowAdvanced((v) => !v)}
+                  className="chip"
+                  style={{ fontSize: '11px' }}
                 >
-                  <Plus className="w-3 h-3" /> {pr.label}
+                  {showAdvanced ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                  Tuỳ chỉnh model / URL
                 </button>
-              ))}
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block">
-                <span className="label-xs block mb-1">Tên gợi nhớ tài khoản</span>
-                <input className="field" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} placeholder="VD: Google Ultra Chính / Claude Sonnet / Treg Research" />
-              </label>
-
-              <label className="block">
-                <span className="label-xs block mb-1">Nhà cung cấp / Gateway</span>
-                <select
-                  className="field"
-                  value={form.provider}
-                  onChange={(e) => {
-                    const p = PROVIDERS.find((x) => x.id === e.target.value);
-                    setForm({ ...form, provider: e.target.value, label: p?.name || form.label, model: p?.models[0] || '', base_url: p?.baseUrl || '' });
-                  }}
-                >
-                  {PROVIDERS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-                <span className="text-mist-500 block mt-1" style={{ fontSize: 'var(--fs-micro)' }}>{cfg.hint}</span>
-              </label>
-
-              <label className="block">
-                <span className="label-xs block mb-1">Model</span>
-                <input className="field" list="srv-model-list" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} />
-                <datalist id="srv-model-list">
-                  {cfg.models.filter(Boolean).map((m) => <option key={m} value={m} />)}
-                </datalist>
-                <span className="text-mist-500 block mt-1" style={{ fontSize: 'var(--fs-micro)' }}>Gợi ý: {cfg.models.filter(Boolean).join(' · ') || 'nhập tay'}</span>
-              </label>
-
-              <label className="block">
-                <span className="label-xs block mb-1">Base URL (OpenRouter / https://treg.to/v1 / tuỳ chỉnh)</span>
-                <input className="field" value={form.base_url} onChange={(e) => setForm({ ...form, base_url: e.target.value })} placeholder="https://treg.to/v1 hoặc https://openrouter.ai/api/v1" />
-              </label>
-
-              <label className="block sm:col-span-2">
-                <span className="label-xs block mb-1">API Key / Access Token (lưu bảo mật server-side cho Super Admin, không bao giờ gửi ra user)</span>
-                <input className="field" type="password" value={form.api_key} onChange={(e) => setForm({ ...form, api_key: e.target.value })} placeholder="Dán API key của Google Ultra / Claude / Codex / OpenRouter / Treg.to…" autoComplete="off" />
-              </label>
-            </div>
-
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button type="button" className="btn btn-gold" onClick={doSaveProvider} disabled={provBusy}>
-                {provBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Lưu &amp; kích hoạt
-              </button>
-              <button type="button" className="btn" onClick={() => doTestProvider()} disabled={provBusy || !form.api_key.trim()}>
-                <PlayCircle className="w-4 h-4" /> Kiểm tra kết nối
-              </button>
-            </div>
-
-            {provMsg && (
-              <div className={`mt-3 chip ${provMsg.ok ? 'chip-jade' : 'chip-clay'} whitespace-normal text-left`}>
-                {provMsg.ok ? <ShieldCheck className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
-                <span>{provMsg.text}</span>
               </div>
-            )}
+
+              {/* Nếu là OpenRouter: NÚT LOGIN GMAIL 1 CHẠM THẬT (OAuth PKCE) */}
+              {currentCard.oauthPkce ? (
+                <div className="space-y-3">
+                  <button
+                    type="button"
+                    onClick={startOpenRouterGmailLogin}
+                    disabled={provBusy}
+                    className="btn btn-gold w-full sm:w-auto px-5 py-2.5"
+                  >
+                    <LogIn className="w-4 h-4" /> Đăng nhập bằng Gmail (OpenRouter 1 chạm — không cần copy key)
+                  </button>
+                  <div className="text-mist-400" style={{ fontSize: '11.5px' }}>
+                    Sau khi bấm, chọn <b>Continue with Google (Gmail)</b> trên OpenRouter — hệ thống tự cấp key an toàn và quay về đây kích hoạt luôn cho Claude, Gemini, Codex/GPT và Perplexity.
+                  </div>
+                  <div className="flex items-center gap-2 text-mist-500 text-xs pt-1">
+                    <span className="flex-1 h-px bg-white/10" />
+                    <span>hoặc nếu đã có sẵn key OpenRouter</span>
+                    <span className="flex-1 h-px bg-white/10" />
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href={currentCard.keyPortalUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn btn-gold px-4 py-2"
+                    >
+                      <LogIn className="w-4 h-4" /> {currentCard.keyPortalText} <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                    <span className="text-mist-400" style={{ fontSize: '11.5px' }}>
+                      (Đăng nhập bằng Gmail ở tab vừa mở → bấm Create API key → dán 1 lần vào ô dưới)
+                    </span>
+                  </div>
+                  <div className="text-mist-500" style={{ fontSize: '11px' }}>
+                    Lưu ý kỹ thuật: Google AI Ultra / Claude / OpenAI không mở OAuth dùng trực tiếp gói chat cá nhân cho web bên thứ 3 nên cần dán 1 API key từ Console. Nếu anh muốn <b>đăng nhập Gmail 1 chạm không cần copy key</b>, chọn thẻ <b>OpenRouter</b> bên trên!
+                  </div>
+                </div>
+              )}
+
+              {/* 1 ô dán key duy nhất */}
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  className="field flex-1"
+                  type="password"
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                  placeholder={`Dán API key của ${currentCard.label.split(' (')[0]} vào đây…`}
+                  autoComplete="off"
+                />
+                <button type="button" className="btn btn-gold px-5 shrink-0" onClick={doSaveProvider} disabled={provBusy || !apiKeyInput.trim()}>
+                  {provBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />} Kết nối ngay
+                </button>
+              </div>
+
+              {/* Tuỳ chỉnh nâng cao (ẩn mặc định cho gọn) */}
+              {showAdvanced && (
+                <div className="grid gap-2.5 sm:grid-cols-3 pt-2 border-t border-white/[0.08]">
+                  <label className="block">
+                    <span className="label-xs block mb-1">Tên gợi nhớ</span>
+                    <input className="field" value={customLabel} onChange={(e) => setCustomLabel(e.target.value)} />
+                  </label>
+                  <label className="block">
+                    <span className="label-xs block mb-1">Model</span>
+                    <input className="field" list="adv-models" value={customModel} onChange={(e) => setCustomModel(e.target.value)} />
+                    <datalist id="adv-models">
+                      {cfg.models.filter(Boolean).map((m) => <option key={m} value={m} />)}
+                    </datalist>
+                  </label>
+                  <label className="block">
+                    <span className="label-xs block mb-1">Base URL</span>
+                    <input className="field" value={customBaseUrl} onChange={(e) => setCustomBaseUrl(e.target.value)} />
+                  </label>
+                </div>
+              )}
+
+              {provMsg && (
+                <div className={`chip ${provMsg.ok ? 'chip-jade' : 'chip-clay'} whitespace-normal text-left`}>
+                  {provMsg.ok ? <ShieldCheck className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+                  <span>{provMsg.text}</span>
+                </div>
+              )}
+            </div>
           </Panel>
 
           <Panel>
-            <SectionTitle kicker="Danh sách đã kết nối" title="Các tài khoản AI đang quản lý" right={<Stat label="Tổng" value={providers.length} />} />
+            <SectionTitle kicker="Đã kết nối" title="Các tài khoản AI đang lưu bảo mật" right={<Stat label="Tổng" value={providers.length} />} />
             {providers.length === 0 ? (
-              <Empty title="Chưa thêm tài khoản AI nào" hint="Chọn nhanh preset Google AI Ultra, Claude, Codex, OpenRouter hoặc Treg.to ở trên để thêm." />
+              <Empty title="Chưa kết nối tài khoản AI ngoài" hint="Live Chat Định Giá vẫn chạy ngay bằng kho dữ liệu D1 nội bộ (157k bảng giá + 33k tin). Chọn OpenRouter ở trên để đăng nhập Gmail 1 chạm." />
             ) : (
               <div className="space-y-2">
                 {providers.map((p) => (
@@ -466,14 +524,12 @@ export default function Agents() {
                         {p.is_active && <span className="chip chip-jade !py-0.5 !px-2" style={{ fontSize: '10px' }}>Đang dùng mặc định</span>}
                       </div>
                       <div className="text-mist-400 font-mono mt-0.5 truncate" style={{ fontSize: '11px' }}>
-                        {p.provider} · {p.model} · {p.api_key_masked} {p.base_url ? `· ${p.base_url}` : ''}
+                        {p.provider} · {p.model} · {p.api_key_masked}
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      {!p.is_active && (
-                        <button type="button" className="chip chip-gold" onClick={() => doActivate(p.id)}>Đặt mặc định</button>
-                      )}
-                      <button type="button" className="chip" onClick={() => doTestProvider(p.id)} disabled={provBusy}>Test</button>
+                      {!p.is_active && <button type="button" className="chip chip-gold" onClick={() => doActivate(p.id)}>Đặt mặc định</button>}
+                      <button type="button" className="chip" onClick={() => doTestProvider(p.id)} disabled={provBusy}>Kiểm tra</button>
                       <button type="button" className="chip chip-clay" onClick={() => doDeleteProv(p.id)} title="Xoá tài khoản này">
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -486,32 +542,19 @@ export default function Agents() {
         </div>
       )}
 
-      {/* ============================================================ TAB 3: DEEP RESEARCH & TIN NÓNG */}
+      {/* ============================================================ TAB 2: DEEP RESEARCH & TIN NÓNG */}
       {subTab === 'research' && (
         <div className="space-y-4">
           <Panel>
-            <SectionTitle
-              kicker="Agent chạy ngầm trên Worker"
-              title="Nghiên cứu chuyên sâu thị trường & cập nhật Tin nóng BĐS"
-            />
+            <SectionTitle kicker="Agent chạy ngầm trên Cloudflare Worker" title="Nghiên cứu chuyên sâu & Cào Tin nóng BĐS" />
             <p className="text-mist-300 mb-3" style={{ fontSize: 'var(--fs-small)' }}>
-              Mỗi ngày lúc <b>09:00 sáng VN</b>, Cloudflare Cron tự động cào tin mới từ 5 đầu báo chính thống vào trang <b>Tin nóng BĐS</b>. Anh cũng có thể kích hoạt Agent nghiên cứu sâu ngay tại đây bằng tài khoản OpenRouter / Treg.to / Google Ultra / Claude / Codex đang bật.
+              Mỗi ngày lúc <b>09:00 sáng VN</b>, Worker tự cào tin mới từ 5 báo chính thống vào trang <b>Tin nóng BĐS</b>. Anh có thể bấm nút bên dưới để chạy research sâu ngay bằng tài khoản AI đang bật.
             </p>
             <div className="grid gap-3 sm:grid-cols-[1fr_220px]">
-              <input
-                className="field"
-                value={resTopic}
-                onChange={(e) => setResTopic(e.target.value)}
-                placeholder="Nhập chủ đề research sâu (VD: Biến động giá đất Nhơn Trạch, bảng giá đất mới TP.HCM 2026…)"
-              />
-              <input
-                className="field"
-                value={resProvince}
-                onChange={(e) => setResProvince(e.target.value)}
-                placeholder="Tỉnh trọng tâm (tuỳ chọn)"
-              />
+              <input className="field" value={resTopic} onChange={(e) => setResTopic(e.target.value)} placeholder="Chủ đề research sâu…" />
+              <input className="field" value={resProvince} onChange={(e) => setResProvince(e.target.value)} placeholder="Tỉnh trọng tâm (tuỳ chọn)" />
             </div>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-3">
               <button type="button" className="btn btn-gold" onClick={doRunResearch} disabled={resBusy}>
                 {resBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Globe className="w-4 h-4" />}
                 {resBusy ? 'Agent đang research & cào tin…' : 'Chạy Deep Research & Cào tin nóng ngay'}
@@ -551,88 +594,86 @@ export default function Agents() {
         </div>
       )}
 
-      {/* ============================================================ TAB 4: MCP SERVER CHO CODING AGENT */}
+      {/* ============================================================ TAB 3: MCP SERVER */}
       {subTab === 'mcp' && (
-        <div className="space-y-4">
-          <Panel>
-            <SectionTitle
-              kicker="Model Context Protocol · JSON-RPC 2.0"
-              title="Cổng MCP cho Coding Agent (Claude Code · Codex · Antigravity · Cursor)"
-              right={<span className="chip chip-jade">Endpoint: /api/mcp</span>}
-            />
-            <p className="text-mist-300 mb-3" style={{ fontSize: 'var(--fs-small)' }}>
-              Tạo Bearer MCP Token riêng để các coding agent bên ngoài kết nối thẳng vào kho <b>155.000+ bảng giá đất nhà nước</b>, <b>28.500+ tin thị trường</b>, <b>biến động Rada 5 ngày</b> và <b>Tin nóng BĐS</b> qua chuẩn MCP mà không cần cấp mật khẩu quản trị. Token chỉ lưu dạng băm SHA-256 trên server và có thể thu hồi bất cứ lúc nào.
-            </p>
+        <Panel>
+          <SectionTitle
+            kicker="Model Context Protocol · JSON-RPC 2.0"
+            title="Cổng MCP cho Coding Agent (Claude Code · Codex · Antigravity · Cursor)"
+            right={<span className="chip chip-jade">Endpoint: /api/mcp</span>}
+          />
+          <p className="text-mist-300 mb-3" style={{ fontSize: 'var(--fs-small)' }}>
+            Tạo Bearer MCP Token riêng để các coding agent kết nối thẳng vào kho <b>157k+ bảng giá NN</b>, <b>33k+ tin thị trường</b>, <b>Rada 5 ngày</b> và <b>Tin nóng BĐS</b>.
+          </p>
 
-            <div className="flex flex-wrap gap-2 mb-3">
-              <input className="field flex-1 min-w-[220px]" value={mcpLabel} onChange={(e) => setMcpLabel(e.target.value)} placeholder="Tên agent kết nối (VD: Claude Code máy công ty)" />
-              <button type="button" className="btn btn-gold" onClick={doCreateMcpToken}>
-                <Plus className="w-4 h-4" /> Tạo MCP Token mới
-              </button>
-            </div>
+          <div className="flex flex-wrap gap-2 mb-3">
+            <input className="field flex-1 min-w-[220px]" value={mcpLabel} onChange={(e) => setMcpLabel(e.target.value)} placeholder="Tên agent kết nối…" />
+            <button type="button" className="btn btn-gold" onClick={doCreateMcpToken}>
+              <Plus className="w-4 h-4" /> Tạo MCP Token mới
+            </button>
+          </div>
 
-            {newRawToken && (
-              <div className="panel-flat p-3.5 border border-gold-500/40 mb-4 space-y-2">
-                <div className="text-gold-400 font-semibold" style={{ fontSize: 'var(--fs-small)' }}>
-                  MCP Token vừa tạo (chỉ hiển thị 1 lần duy nhất — hãy copy ngay):
-                </div>
-                <div className="flex items-center gap-2">
-                  <code className="flex-1 bg-black/40 px-3 py-2 rounded-lg text-jade-400 font-mono text-xs break-all">{newRawToken}</code>
-                  <button type="button" className="btn btn-ghost" onClick={() => copyText('raw', newRawToken)}>
-                    {copiedKey === 'raw' ? <Check className="w-4 h-4 text-jade-400" /> : <Copy className="w-4 h-4" />}
-                  </button>
-                </div>
+          {newRawToken && (
+            <div className="panel-flat p-3.5 border border-gold-500/40 mb-4 space-y-2">
+              <div className="text-gold-400 font-semibold" style={{ fontSize: 'var(--fs-small)' }}>
+                MCP Token vừa tạo (chỉ hiển thị 1 lần duy nhất):
               </div>
-            )}
-
-            <div className="mb-4">
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="label-xs">Cấu hình JSON copy-paste cho Claude Code / Cursor / Codex / Antigravity</span>
-                <button type="button" className="chip chip-gold" onClick={() => copyText('cfg', mcpConfigJson)}>
-                  {copiedKey === 'cfg' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copiedKey === 'cfg' ? 'Đã copy' : 'Copy JSON'}
+              <div className="flex items-center gap-2">
+                <code className="flex-1 bg-black/40 px-3 py-2 rounded-lg text-jade-400 font-mono text-xs break-all">{newRawToken}</code>
+                <button type="button" className="btn btn-ghost" onClick={() => copyText('raw', newRawToken)}>
+                  {copiedKey === 'raw' ? <Check className="w-4 h-4 text-jade-400" /> : <Copy className="w-4 h-4" />}
                 </button>
               </div>
-              <pre className="bg-black/50 border border-white/10 rounded-xl p-3 text-xs font-mono text-mist-200 overflow-x-auto">{mcpConfigJson}</pre>
             </div>
+          )}
 
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 mb-4">
-              {[
-                ['lookup_land_price', 'Tra bảng giá đất NN (155k+ dòng)'],
-                ['lookup_market_price', 'Tra trung vị & P25-P75 thị trường (28.5k+ tin)'],
-                ['get_price_trend', 'Lịch sử biến động Rada 5 ngày'],
-                ['search_real_estate_news', 'Tra tin nóng BĐS cập nhật mỗi ngày'],
-                ['get_dataset_summary', 'Thống kê tổng quan kho dữ liệu'],
-              ].map(([name, desc]) => (
-                <div key={name} className="panel-flat p-2.5">
-                  <div className="font-mono text-gold-400 text-xs">{name}</div>
-                  <div className="text-mist-400 mt-0.5" style={{ fontSize: '11px' }}>{desc}</div>
+          <div className="mb-4">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="label-xs">Cấu hình JSON copy-paste cho Claude Code / Cursor / Codex / Antigravity</span>
+              <button type="button" className="chip chip-gold" onClick={() => copyText('cfg', mcpConfigJson)}>
+                {copiedKey === 'cfg' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedKey === 'cfg' ? 'Đã copy' : 'Copy JSON'}
+              </button>
+            </div>
+            <pre className="bg-black/50 border border-white/10 rounded-xl p-3 text-xs font-mono text-mist-200 overflow-x-auto">{mcpConfigJson}</pre>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 mb-4">
+            {[
+              ['lookup_land_price', 'Tra bảng giá đất NN (157k+ dòng)'],
+              ['lookup_market_price', 'Tra trung vị & P25-P75 thị trường (33k+ tin)'],
+              ['get_price_trend', 'Lịch sử biến động Rada 5 ngày'],
+              ['search_real_estate_news', 'Tra tin nóng BĐS hằng ngày'],
+              ['get_dataset_summary', 'Thống kê tổng quan kho dữ liệu'],
+            ].map(([name, desc]) => (
+              <div key={name} className="panel-flat p-2.5">
+                <div className="font-mono text-gold-400 text-xs">{name}</div>
+                <div className="text-mist-400 mt-0.5" style={{ fontSize: '11px' }}>{desc}</div>
+              </div>
+            ))}
+          </div>
+
+          <SectionTitle kicker="Token đang hoạt động" title="Danh sách MCP Token" />
+          {mcpTokens.length === 0 ? (
+            <Empty title="Chưa có MCP Token" hint="Bấm “Tạo MCP Token mới” để cấp quyền cho coding agent." />
+          ) : (
+            <div className="space-y-1.5">
+              {mcpTokens.map((t) => (
+                <div key={t.id} className="panel-flat p-2.5 flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-mist-100 font-medium" style={{ fontSize: 'var(--fs-small)' }}>{t.label}</div>
+                    <div className="text-mist-400 font-mono" style={{ fontSize: '11px' }}>
+                      {t.prefix} · tạo {t.created.slice(0, 10)}{t.last_used ? ` · dùng gần nhất ${t.last_used.slice(0, 16)}` : ''}
+                    </div>
+                  </div>
+                  <button type="button" className="chip chip-clay" onClick={() => doDeleteMcpToken(t.id)} title="Thu hồi token">
+                    <Trash2 className="w-3.5 h-3.5" /> Thu hồi
+                  </button>
                 </div>
               ))}
             </div>
-
-            <SectionTitle kicker="Token đang hoạt động" title="Danh sách MCP Token" />
-            {mcpTokens.length === 0 ? (
-              <Empty title="Chưa có MCP Token" hint="Bấm “Tạo MCP Token mới” ở trên để cấp quyền kết nối cho coding agent." />
-            ) : (
-              <div className="space-y-1.5">
-                {mcpTokens.map((t) => (
-                  <div key={t.id} className="panel-flat p-2.5 flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-mist-100 font-medium" style={{ fontSize: 'var(--fs-small)' }}>{t.label}</div>
-                      <div className="text-mist-400 font-mono" style={{ fontSize: '11px' }}>
-                        {t.prefix} · tạo {t.created.slice(0, 10)}{t.last_used ? ` · dùng gần nhất ${t.last_used.slice(0, 16)}` : ''}
-                      </div>
-                    </div>
-                    <button type="button" className="chip chip-clay" onClick={() => doDeleteMcpToken(t.id)} title="Thu hồi token">
-                      <Trash2 className="w-3.5 h-3.5" /> Thu hồi
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Panel>
-        </div>
+          )}
+        </Panel>
       )}
     </div>
   );

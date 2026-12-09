@@ -4,6 +4,7 @@ import { DataProvider, useStore } from './lib/store';
 import { AdminProvider, useAdmin } from './lib/auth';
 import { AdminGate } from './components/AdminGate';
 import { AuthModal } from './components/AuthModal';
+import SuperAdminLiveChat from './components/SuperAdminLiveChat';
 import { PanelSkeleton } from './components/Panel';
 import Lookup from './views/Lookup';
 import { loadIndex } from './lib/market';
@@ -304,6 +305,7 @@ function Shell() {
       </nav>
 
       <AuthModal />
+      <SuperAdminLiveChat />
     </div>
   );
 }
