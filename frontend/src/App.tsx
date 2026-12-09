@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { Compass, Map, Database, Bot, Settings as Cog, LogOut, BarChart3, Layers, Building2, Landmark, ShieldCheck, Sparkles, LogIn, User } from 'lucide-react';
+import { Compass, Map, Database, Bot, Settings as Cog, LogOut, BarChart3, Layers, Building2, Landmark, ShieldCheck, Sparkles, LogIn, User, Newspaper } from 'lucide-react';
 import { DataProvider, useStore } from './lib/store';
 import { AdminProvider, useAdmin } from './lib/auth';
 import { AdminGate } from './components/AdminGate';
@@ -17,8 +17,9 @@ const Settings = lazy(() => import('./views/Settings'));
 const Zoning = lazy(() => import('./views/Zoning'));
 const Project = lazy(() => import('./views/Project'));
 const LandResearch = lazy(() => import('./views/LandResearch'));
+const News = lazy(() => import('./views/News'));
 
-type Key = 'lookup' | 'project' | 'zoning' | 'market' | 'atlas' | 'land' | 'data' | 'agents' | 'settings';
+type Key = 'lookup' | 'project' | 'zoning' | 'market' | 'atlas' | 'news' | 'land' | 'data' | 'agents' | 'settings';
 const ADMIN_KEYS: Key[] = ['land', 'data', 'agents', 'settings'];
 
 const NAV: { key: Key; label: string; short: string; desc: string; icon: typeof Compass; admin?: boolean }[] = [
@@ -27,10 +28,11 @@ const NAV: { key: Key; label: string; short: string; desc: string; icon: typeof 
   { key: 'zoning', label: 'Bản đồ quy hoạch', short: 'Quy hoạch', desc: 'Lớp bản đồ quy hoạch công khai phủ trên Google Map', icon: Layers },
   { key: 'market', label: 'Bảng giá thị trường', short: 'Bảng giá', desc: 'Trung vị giá rao bán theo xã/phường & loại đất', icon: BarChart3 },
   { key: 'atlas', label: 'Toàn cảnh thị trường', short: 'Toàn cảnh', desc: 'Bức tranh giá theo tỉnh/thành trên toàn quốc', icon: Map },
+  { key: 'news', label: 'Tin nóng BĐS', short: 'Tin nóng', desc: 'Tin thị trường, quy hoạch & bảng giá đất cập nhật hằng ngày', icon: Newspaper },
   { key: 'land', label: 'Bảng giá nhà nước', short: 'Giá NN', desc: 'Tra cứu & nạp bảng giá đất theo quyết định', icon: Landmark, admin: true },
   { key: 'data', label: 'Kho bảng giá', short: 'Dữ liệu', desc: 'Quản lý dữ liệu bảng giá đất', icon: Database, admin: true },
-  { key: 'agents', label: 'AI Agent', short: 'AI', desc: 'Kết nối mô hình AI bằng key của bạn', icon: Bot, admin: true },
-  { key: 'settings', label: 'Hệ thống', short: 'Cài đặt', desc: 'Trạng thái kho và cấu hình hệ thống', icon: Cog, admin: true },
+  { key: 'agents', label: 'AI Agent & MCP', short: 'AI/MCP', desc: 'Chatbot nội bộ, Google Ultra / Claude / Codex / Treg.to & cổng MCP', icon: Bot, admin: true },
+  { key: 'settings', label: 'Hệ thống', short: 'Cài đặt', desc: 'Trạng thái kho, Rada 5 ngày và cấu hình hệ thống', icon: Cog, admin: true },
 ];
 
 function BrandMark({ size = 36 }: { size?: number }) {
@@ -45,7 +47,7 @@ function Shell() {
   const { user, isSuperAdmin, ready, openAuthModal, logout } = useAdmin();
   const [tab, setTabState] = useState<Key>(() => {
     const h = (typeof window !== 'undefined' ? window.location.hash.replace('#', '') : '') as Key;
-    const ok: Key[] = ['lookup', 'project', 'zoning', 'market', 'atlas', 'land', 'data', 'agents', 'settings'];
+    const ok: Key[] = ['lookup', 'project', 'zoning', 'market', 'atlas', 'news', 'land', 'data', 'agents', 'settings'];
     return ok.includes(h) ? h : 'lookup';
   });
   const setTab = (k: Key) => {
@@ -61,6 +63,21 @@ function Shell() {
     }
   };
 
+  // Lắng nghe sự kiện nhảy từ Bản đồ quy hoạch -> Tra cứu tại đúng toạ độ vừa bấm
+  useEffect(() => {
+    const onJump = (e: Event) => {
+      const detail = (e as CustomEvent<{ lat: number; lng: number }>).detail;
+      if (detail && typeof detail.lat === 'number' && typeof detail.lng === 'number') {
+        sessionStorage.setItem('dgd_jump_coord', `${detail.lat.toFixed(6)}, ${detail.lng.toFixed(6)}`);
+        setTabState('lookup');
+        window.history.replaceState(null, '', '#lookup');
+        window.scrollTo({ top: 0 });
+      }
+    };
+    window.addEventListener('dgd:jump-lookup', onJump);
+    return () => window.removeEventListener('dgd:jump-lookup', onJump);
+  }, []);
+
   // Nếu không phải Super Admin mà đang mở tab quản trị (hoặc vừa đăng xuất) -> tự đưa về Tra cứu
   useEffect(() => {
     if (ready && !isSuperAdmin && ADMIN_KEYS.includes(tab)) {
@@ -69,7 +86,7 @@ function Shell() {
     }
   }, [ready, isSuperAdmin, tab]);
 
-  const { listings, landPrices, settings } = useStore();
+  const { listings, listingsTotal, landPrices, landPricesTotal, settings } = useStore();
   const [staticN, setStaticN] = useState<number | null>(null);
   useEffect(() => {
     loadIndex().then((d) => setStaticN(d.n_posts)).catch(() => setStaticN(null));
@@ -82,7 +99,8 @@ function Shell() {
   }, [tab]);
 
   const current = NAV.find((n) => n.key === tab) || NAV[0];
-  const nPosts = staticN ?? listings.length;
+  const nPosts = Math.max(staticN ?? 0, listingsTotal || listings.length);
+  const nLandPrices = landPricesTotal || landPrices.length;
   const publicNav = NAV.filter((n) => !n.admin);
   const adminNav = NAV.filter((n) => n.admin);
   // Chỉ Super Admin mới thấy nhóm Quản trị trên cả desktop và mobile
@@ -142,7 +160,7 @@ function Shell() {
               </div>
               <div className="flex justify-between gap-2 text-mist-300">
                 <dt>Bảng giá NN</dt>
-                <dd className={landPrices.length ? 'num text-mist-50' : 'text-mist-500'}>{landPrices.length ? landPrices.length.toLocaleString('vi-VN') : 'chưa nạp'}</dd>
+                <dd className={nLandPrices ? 'num text-mist-50' : 'text-mist-500'}>{nLandPrices ? nLandPrices.toLocaleString('vi-VN') : 'chưa nạp'}</dd>
               </div>
               {isSuperAdmin && (
                 <div className="flex justify-between gap-2 text-mist-300">
@@ -257,6 +275,7 @@ function Shell() {
           {tab === 'zoning' && <Zoning />}
           {tab === 'market' && <Market />}
           {tab === 'atlas' && <Atlas />}
+          {tab === 'news' && <News />}
           {tab === 'data' && (isSuperAdmin ? <DataVault /> : <AdminGate what="kho bảng giá" />)}
           {tab === 'agents' && (isSuperAdmin ? <Agents /> : <AdminGate what="AI Agent" />)}
           {tab === 'settings' && (isSuperAdmin ? <Settings /> : <AdminGate what="cài đặt hệ thống" />)}

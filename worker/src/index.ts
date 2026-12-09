@@ -8,6 +8,24 @@
  * Không hardcode domain/key (I1): ADMIN_EMAIL, AUTH_SECRET là secret của Worker.
  */
 
+import {
+  activateProviderApi,
+  adminChatApi,
+  adminChatHistoryApi,
+  createMcpTokenApi,
+  deleteMcpTokenApi,
+  deleteProviderApi,
+  handleMcpApi,
+  listMcpTokensApi,
+  listNewsApi,
+  listProvidersApi,
+  refreshHotNews,
+  runDeepResearchApi,
+  saveProviderApi,
+  searchAllApi,
+  testProviderApi,
+} from './hub';
+
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
@@ -493,6 +511,9 @@ const TILE_PROXY_HOSTS = new Set([
   'thongtinquyhoachxaydung.danang.gov.vn',
   'gis.khanhhoa.gov.vn',
   'quyhoach-gis.tayninh.gov.vn',
+  'datacdn2.guland.vn',
+  'tiles.guland.vn',
+  'guland.vn',
 ]);
 
 async function expandMapsLink(url: URL): Promise<Response> {
@@ -542,8 +563,12 @@ async function tileProxy(url: URL): Promise<Response> {
   if (!['http:', 'https:'].includes(parsed.protocol) || !TILE_PROXY_HOSTS.has(parsed.hostname.toLowerCase())) {
     return err(403, 'Host không nằm trong danh sách cổng quy hoạch công khai được phép.');
   }
+  const isGuland = parsed.hostname.toLowerCase().endsWith('guland.vn');
   const upstream = await fetch(parsed.toString(), {
-    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      ...(isGuland ? { Referer: 'https://guland.vn/' } : {}),
+    },
   });
   if (!upstream.ok) return new Response(null, { status: upstream.status });
   return new Response(upstream.body, {
@@ -1317,6 +1342,36 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === '/api/reverse-geocode' && m === 'GET') return reverseGeocodeApi(url);
   if (path === '/api/geocode' && m === 'GET') return geocodeApi(url);
   if (path === '/api/parcel-info' && m === 'GET') return parcelInfoApi(url);
+  if (path === '/api/search' && m === 'GET') return searchAllApi(env, url);
+  if (path === '/api/news' && m === 'GET') return listNewsApi(env, url);
+  if (path === '/api/news/refresh' && m === 'POST') {
+    const u = await authUser(req, env);
+    if (!isAdmin(u, env)) return err(u ? 403 : 401, 'Chỉ Super Admin mới kích hoạt cào tin nóng.');
+    return json(await refreshHotNews(env));
+  }
+  if (path === '/api/mcp' && m === 'POST') {
+    const u = await authUser(req, env);
+    return handleMcpApi(env, req, isAdmin(u, env));
+  }
+  if (path.startsWith('/api/admin/')) {
+    const u = await authUser(req, env);
+    if (!isAdmin(u, env)) return err(u ? 403 : 401, 'Chỉ Super Admin mới được phép truy cập khu vực này.');
+    if (path === '/api/admin/providers' && m === 'GET') return listProvidersApi(env);
+    if (path === '/api/admin/providers' && m === 'POST') return saveProviderApi(env, req);
+    if (path === '/api/admin/providers/test' && m === 'POST') return testProviderApi(env, req);
+    const pmAct = /^\/api\/admin\/providers\/([a-z0-9_]+)\/activate$/.exec(path);
+    if (pmAct && m === 'POST') return activateProviderApi(env, pmAct[1]);
+    const pmDel = /^\/api\/admin\/providers\/([a-z0-9_]+)$/.exec(path);
+    if (pmDel && m === 'DELETE') return deleteProviderApi(env, pmDel[1]);
+    if (path === '/api/admin/mcp-tokens' && m === 'GET') return listMcpTokensApi(env);
+    if (path === '/api/admin/mcp-tokens' && m === 'POST') return createMcpTokenApi(env, req);
+    const mtDel = /^\/api\/admin\/mcp-tokens\/([a-z0-9_]+)$/.exec(path);
+    if (mtDel && m === 'DELETE') return deleteMcpTokenApi(env, mtDel[1]);
+    if (path === '/api/admin/research' && m === 'POST') return runDeepResearchApi(env, req);
+    if (path === '/api/admin/chat' && m === 'POST') return adminChatApi(env, req);
+    if (path === '/api/admin/chat/history' && m === 'GET') return adminChatHistoryApi(env);
+    return err(404, 'Không tìm thấy API quản trị.');
+  }
   if (path === '/api/price-trend' && m === 'GET') return priceTrendApi(env, url);
   if (path === '/api/radar/status' && m === 'GET') return radarStatusApi(env);
   if ((path === '/api/radar/run' || path === '/api/radar/snapshot') && m === 'POST') {
@@ -1376,6 +1431,12 @@ export default {
     return env.ASSETS.fetch(req);
   },
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(runRadarSweep(env, 'cron-5d'));
+    // Hằng ngày lúc 09:00 VN: luôn cào tin nóng bất động sản mới nhất
+    ctx.waitUntil(refreshHotNews(env));
+    // Mỗi 5 ngày (ngày 1, 6, 11, 16, 21, 26): chạy thêm Rada quét giá thị trường & lưu snapshot biến động
+    const day = new Date().getUTCDate();
+    if (day % 5 === 1) {
+      ctx.waitUntil(runRadarSweep(env, 'cron-5d'));
+    }
   },
 } satisfies ExportedHandler<Env>;

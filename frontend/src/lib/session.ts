@@ -38,6 +38,11 @@ export function getSession(): UserSession | null {
   }
 }
 
+export function authHeaders(): Record<string, string> {
+  const token = getSession()?.token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export function setSession(s: UserSession): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(s));

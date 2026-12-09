@@ -23,6 +23,6 @@
     { "name": "LOGIN_LIMITER", "namespace_id": "4201", "simple": { "limit": 10, "period": 60 } }
   ],
   "triggers": {
-    "crons": ["0 2 */5 * *"]
+    "crons": ["0 2 * * *"]
   }
 }

@@ -1,12 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { fetchAll, loadSettings, DEFAULT_SETTINGS, type Settings } from './api';
+import { fetchPage, loadSettings, DEFAULT_SETTINGS, type Settings } from './api';
 import type { LandPrice, Listing } from './stats';
 import { loadAdminData, normalize } from './admin';
 
 type Store = {
   listings: Listing[];
+  listingsTotal: number;
   landPrices: LandPrice[];
+  landPricesTotal: number;
   settings: Settings;
   setSettings: (s: Settings) => void;
   loading: boolean;
@@ -19,7 +21,9 @@ const Ctx = createContext<Store | null>(null);
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const [listings, setListings] = useState<Listing[]>([]);
+  const [listingsTotal, setListingsTotal] = useState(0);
   const [landPrices, setLandPrices] = useState<LandPrice[]>([]);
+  const [landPricesTotal, setLandPricesTotal] = useState(0);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -29,10 +33,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     setError(null);
     try {
-      const [ls, lp] = await Promise.all([fetchAll<Listing>('listings'), fetchAll<LandPrice>('land_prices')]);
-      setListings(ls);
-      // khong bao gio hien bang gia mau (is_sample) nhu du lieu that
-      setLandPrices(lp.filter((p) => !p.is_sample));
+      // Chỉ tải trang mẫu nhẹ khi mở app (kho hiện có >155k bảng giá & >28k tin); tra cứu chi tiết gọi /api/search trực tiếp D1
+      const [lsPage, lpPage] = await Promise.all([
+        fetchPage<Listing>('listings', 1, 200, '', '-created'),
+        fetchPage<LandPrice>('land_prices', 1, 500, 'is_sample = false', '-created'),
+      ]);
+      setListings(lsPage.items);
+      setListingsTotal(lsPage.totalItems);
+      setLandPrices(lpPage.items.filter((p) => !p.is_sample));
+      setLandPricesTotal(lpPage.totalItems);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Không đọc được kho dữ liệu');
     } finally {
@@ -61,8 +70,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ listings, landPrices, settings, setSettings, loading, error, reload, newProvinceOfOld }),
-    [listings, landPrices, settings, loading, error, reload, newProvinceOfOld],
+    () => ({ listings, listingsTotal, landPrices, landPricesTotal, settings, setSettings, loading, error, reload, newProvinceOfOld }),
+    [listings, listingsTotal, landPrices, landPricesTotal, settings, loading, error, reload, newProvinceOfOld],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

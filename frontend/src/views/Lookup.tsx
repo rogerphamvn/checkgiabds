@@ -105,6 +105,7 @@ export default function Lookup() {
   const [liveRows, setLiveRows] = useState<Listing[]>([]);
   const [liveBusy, setLiveBusy] = useState(false);
   const [liveMeta, setLiveMeta] = useState<{ source: string; scope: string; count: number } | null>(null);
+  const [srvLandPrices, setSrvLandPrices] = useState<LandPrice[]>([]);
 
   // Thông tin thửa / ô quy hoạch tại điểm bấm (từ cổng GIS .gov.vn) + Biến động giá 5 ngày
   const [parcel, setParcel] = useState<ParcelInfo | null>(null);
@@ -199,6 +200,32 @@ export default function Lookup() {
         setNote('Không lấy được tên địa chỉ từ toạ độ, vui lòng thử bấm Định vị lại.');
       }
 
+      // Tra nhanh bảng giá đất nhà nước từ toàn bộ kho 155k+ dòng trên D1 theo tỉnh/đường/phường
+      if (r.provinceNew || r.provinceOld || geo?.state) {
+        const spQs = new URLSearchParams({ limit: '40' });
+        spQs.set('province', r.provinceNew || geo?.state || r.provinceOld || '');
+        if (geo?.road) spQs.set('q', geo.road);
+        else if (r.ward || geo?.suburb) spQs.set('ward', r.ward || geo?.suburb || '');
+        else if (r.districtOld || geo?.district) spQs.set('district', r.districtOld || geo?.district || '');
+        fetch(`/api/search?${spQs.toString()}`)
+          .then((res) => (res.ok ? res.json() : null))
+          .then((d) => {
+            if (Array.isArray(d?.state_prices) && d.state_prices.length) {
+              setSrvLandPrices(d.state_prices as LandPrice[]);
+            } else {
+              // Fallback theo tỉnh nếu tên đường không khớp chính xác
+              const fb = new URLSearchParams({ limit: '30', province: r.provinceNew || geo?.state || r.provinceOld || '' });
+              fetch(`/api/search?${fb.toString()}`)
+                .then((res2) => (res2.ok ? res2.json() : null))
+                .then((d2) => setSrvLandPrices(Array.isArray(d2?.state_prices) ? (d2.state_prices as LandPrice[]) : []))
+                .catch(() => setSrvLandPrices([]));
+            }
+          })
+          .catch(() => setSrvLandPrices([]));
+      } else {
+        setSrvLandPrices([]);
+      }
+
       // Gọi tìm kiếm trực tiếp theo vị trí (không chặn hiển thị dữ liệu kho)
       if (r.provinceNew || r.provinceOld || geo?.state) {
         setLiveBusy(true);
@@ -271,6 +298,17 @@ export default function Lookup() {
     },
     [input, lon0, resolvePoint],
   );
+
+  // Nếu người dùng vừa bấm "Định giá đầy đủ tại điểm này" từ Bản đồ quy hoạch -> tự động định vị ngay
+  useEffect(() => {
+    const jc = sessionStorage.getItem('dgd_jump_coord');
+    if (jc) {
+      sessionStorage.removeItem('dgd_jump_coord');
+      setInput(jc);
+      locate(jc);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const addrText = useMemo(() => {
     const bits = [place?.road, place?.suburb, place?.district, place?.city, place?.state, input];
@@ -480,7 +518,12 @@ export default function Lookup() {
 
   const priceRows = useMemo(() => {
     if (!point) return [];
-    return matchLandPrice(landPrices, {
+    const mergedMap = new Map<string, LandPrice>();
+    for (const row of [...srvLandPrices, ...landPrices]) {
+      const k = row.id || `${row.province}|${row.road}|${row.land_type}|${row.price_per_m2}`;
+      if (!mergedMap.has(k)) mergedMap.set(k, row);
+    }
+    return matchLandPrice([...mergedMap.values()], {
       text: addrText,
       provinceNew: resolved?.provinceNew,
       provinceOld: resolved?.provinceOld,
@@ -488,7 +531,7 @@ export default function Lookup() {
       districtOld: resolved?.districtOld || place?.district || effectiveDistrict,
       bucket: landBucket,
     });
-  }, [point, landPrices, addrText, resolved, place, effectiveDistrict, landBucket]);
+  }, [point, srvLandPrices, landPrices, addrText, resolved, place, effectiveDistrict, landBucket]);
 
   const bestPrice = priceRows[0];
 

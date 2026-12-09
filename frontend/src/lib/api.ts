@@ -25,15 +25,19 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-export async function fetchAll<T>(collection: string, filter?: string, sort = '-created'): Promise<T[]> {
+export async function fetchPage<T>(collection: string, page = 1, perPage = 200, filter?: string, sort = '-created'): Promise<Paged<T>> {
+  const qs = new URLSearchParams({ page: String(page), perPage: String(perPage) });
+  if (filter) qs.set('filter', filter);
+  if (sort) qs.set('sort', sort);
+  return req<Paged<T>>(`/collections/${collection}/records?${qs.toString()}`);
+}
+
+export async function fetchAll<T>(collection: string, filter?: string, sort = '-created', maxPages = 6): Promise<T[]> {
   const perPage = 500;
   const out: T[] = [];
   let page = 1;
-  for (let guard = 0; guard < 40; guard += 1) {
-    const qs = new URLSearchParams({ page: String(page), perPage: String(perPage) });
-    if (filter) qs.set('filter', filter);
-    if (sort) qs.set('sort', sort);
-    const data = await req<Paged<T>>(`/collections/${collection}/records?${qs.toString()}`);
+  for (let guard = 0; guard < maxPages; guard += 1) {
+    const data = await fetchPage<T>(collection, page, perPage, filter, sort);
     out.push(...data.items);
     if (page >= data.totalPages || data.items.length === 0) break;
     page += 1;
