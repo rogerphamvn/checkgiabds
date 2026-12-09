@@ -191,6 +191,15 @@ export default function Zoning() {
             zoom={zoom}
             base={base}
             overlays={overlays}
+            onOverlayOpacityChange={(opacity) =>
+              setVis((prev) => {
+                const next: Vis = { ...prev };
+                for (const id of Object.keys(next)) {
+                  if (next[id]?.on) next[id] = { ...next[id], opacity };
+                }
+                return next;
+              })
+            }
             height="min(72vh, 720px)"
             onPick={(p) => {
               setMarker(p);
@@ -327,7 +336,7 @@ export default function Zoning() {
                             <div className="flex items-center gap-2 mt-2 pl-6">
                               <span className="text-mist-400" style={{ fontSize: '11px' }}>Độ mờ</span>
                               <input
-                                type="range" min={10} max={100} value={Math.round(st.opacity * 100)}
+                                type="range" min={0} max={100} value={Math.round(st.opacity * 100)}
                                 onChange={(e) => setOpacity(l.id, Number(e.target.value) / 100)}
                                 className="flex-1 accent-gold-500"
                               />

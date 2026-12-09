@@ -18,6 +18,7 @@ type Props = {
   overlays?: OverlayState[];
   polygon?: LatLng[] | null;
   showBaseSwitcher?: boolean;
+  onOverlayOpacityChange?: (opacity: number) => void;
 };
 
 function buildTileUrl(l: ZoneLayer): string | null {
@@ -31,7 +32,7 @@ function buildTileUrl(l: ZoneLayer): string | null {
 }
 
 /** Tạo lớp ArcGIS MapServer export (dùng Web Mercator bbox cho từng tile 256x256) */
-function createArcGisExportLayer(baseUrl: string, opacity: number, maxZoom: number, needsProxy?: boolean): L.GridLayer {
+function createArcGisExportLayer(baseUrl: string, opacity: number, maxNativeZoom: number, zIndex: number, needsProxy?: boolean): L.GridLayer {
   const clean = baseUrl.replace(/\/+$/, '');
   const Custom = L.TileLayer.extend({
     getTileUrl(coords: L.Coords) {
@@ -49,10 +50,20 @@ function createArcGisExportLayer(baseUrl: string, opacity: number, maxZoom: numb
   });
   return new (Custom as unknown as new (url: string, opts: L.TileLayerOptions) => L.TileLayer)('', {
     opacity,
-    maxZoom,
+    maxNativeZoom,
+    maxZoom: 21,
     tileSize: 256,
+    pane: 'zoningPane',
+    zIndex,
   });
 }
+
+const OPACITY_PRESETS = [
+  { label: '0%', value: 0, title: 'Xem nền Google thật 100%' },
+  { label: '50%', value: 0.5, title: 'Chồng mờ 50% để đối chiếu vị trí chính xác' },
+  { label: '75%', value: 0.75, title: 'Quy hoạch rõ nét, vẫn thấy nền Google' },
+  { label: '100%', value: 1, title: 'Hiện lớp quy hoạch rõ nhất' },
+];
 
 export default function MapPanel({
   center,
@@ -66,6 +77,7 @@ export default function MapPanel({
   overlays,
   polygon,
   showBaseSwitcher = true,
+  onOverlayOpacityChange,
 }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -85,17 +97,31 @@ export default function MapPanel({
       attributionControl: true,
     });
 
+    // Pane riêng cho lớp quy hoạch: LUÔN nằm trên nền Google (tilePane z=200), dưới polygon/marker (overlayPane z=400)
+    const zoningPane = map.createPane('zoningPane');
+    zoningPane.style.zIndex = '350';
+    zoningPane.style.pointerEvents = 'none';
+
     const baseLayers: Record<string, L.TileLayer> = {};
     for (const b of BASEMAPS) {
       const tl = L.tileLayer(b.url, {
         maxZoom: b.maxZoom,
         attribution: b.attribution,
+        zIndex: 1,
         ...(b.subdomains ? { subdomains: b.subdomains } : {}),
       });
       baseLayers[b.label] = tl;
       baseRef.current.set(b.key, tl);
-      if (b.key === base) tl.addTo(map);
+      if (b.key === base) {
+        tl.addTo(map);
+        tl.bringToBack();
+      }
     }
+    map.on('baselayerchange', (e: L.LayersControlEvent) => {
+      const ly = e.layer as L.TileLayer;
+      ly.setZIndex?.(1);
+      ly.bringToBack?.();
+    });
     if (showBaseSwitcher) L.control.layers(baseLayers, undefined, { position: 'topright' }).addTo(map);
 
     const group = L.layerGroup().addTo(map);
@@ -113,7 +139,7 @@ export default function MapPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Đổi nền khi prop base thay đổi (sau khi map đã tạo)
+  // Đổi nền khi prop base thay đổi (luôn giữ nền Google nằm DƯỚI mọi lớp quy hoạch)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -123,6 +149,8 @@ export default function MapPanel({
       if (key !== base && map.hasLayer(ly)) map.removeLayer(ly);
     }
     if (!map.hasLayer(next)) next.addTo(map);
+    next.setZIndex(1);
+    next.bringToBack();
   }, [base]);
 
   useEffect(() => {
@@ -160,7 +188,7 @@ export default function MapPanel({
     }
   }, [marker, center.lat, center.lng, radiusKm, zoom, polygon]);
 
-  // Lớp phủ quy hoạch: thêm / bớt / đổi độ mờ theo state
+  // Lớp phủ quy hoạch: luôn nằm trong zoningPane (trên Google Vệ tinh/Đường phố) + hỗ trợ maxNativeZoom để zoom sát không biến mất
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -175,16 +203,23 @@ export default function MapPanel({
       if (!wanted.has(id)) pendingRef.current.delete(id);
     }
 
+    let zIdx = 10;
     for (const o of overlays ?? []) {
       if (!o.visible) continue;
+      zIdx += 1;
       const existing = current.get(o.layer.id);
       if (existing) {
-        const withOpacity = existing as unknown as { setOpacity?: (v: number) => void };
-        withOpacity.setOpacity?.(o.opacity);
+        const withOpacity = existing as unknown as { setOpacity?: (v: number) => void; setStyle?: (s: L.PathOptions) => void };
+        if (withOpacity.setOpacity) {
+          withOpacity.setOpacity(o.opacity);
+        } else if (withOpacity.setStyle) {
+          withOpacity.setStyle({ opacity: o.opacity, fillOpacity: o.opacity * 0.35 });
+        }
         continue;
       }
       const url = buildTileUrl(o.layer);
       let created: L.Layer | null = null;
+      const nativeMax = o.layer.maxZoom ?? 18;
       if (o.layer.kind === 'wms' && o.layer.url && o.layer.wms_layers) {
         const wmsUrl = o.layer.needs_proxy ? `/api/tile-proxy?raw=${encodeURIComponent(o.layer.url)}` : o.layer.url;
         created = L.tileLayer.wms(wmsUrl, {
@@ -193,17 +228,23 @@ export default function MapPanel({
           format: o.layer.wms_format ?? 'image/png',
           transparent: true,
           opacity: o.opacity,
-          maxZoom: o.layer.maxZoom ?? 21,
+          maxNativeZoom: nativeMax,
+          maxZoom: 21,
           minZoom: o.layer.minZoom ?? 5,
+          pane: 'zoningPane',
+          zIndex: zIdx,
         });
       } else if (o.layer.kind === 'arcgis' && o.layer.url && !o.layer.url.includes('{z}')) {
-        created = createArcGisExportLayer(o.layer.url, o.opacity, o.layer.maxZoom ?? 20, o.layer.needs_proxy);
+        created = createArcGisExportLayer(o.layer.url, o.opacity, nativeMax, zIdx, o.layer.needs_proxy);
       } else if (url) {
         created = L.tileLayer(url, {
           opacity: o.opacity,
-          maxZoom: o.layer.maxZoom ?? 21,
+          maxNativeZoom: nativeMax,
+          maxZoom: 21,
           minZoom: o.layer.minZoom ?? 5,
           tms: Boolean(o.layer.tms),
+          pane: 'zoningPane',
+          zIndex: zIdx,
           ...(o.layer.subdomains && !o.layer.needs_proxy ? { subdomains: o.layer.subdomains } : {}),
         });
       }
@@ -217,6 +258,7 @@ export default function MapPanel({
             pendingRef.current.delete(id);
             if (!gj || !mapRef.current) return;
             const gjLayer = L.geoJSON(gj, {
+              pane: 'zoningPane',
               style: (f) => {
                 const props = (f?.properties ?? {}) as Record<string, unknown>;
                 const key = o.layer.fill_field;
@@ -239,5 +281,83 @@ export default function MapPanel({
     }
   }, [overlays]);
 
-  return <div ref={boxRef} className={className} style={{ height, width: '100%', borderRadius: 14, overflow: 'hidden' }} />;
+  const activeOverlays = (overlays ?? []).filter((o) => o.visible);
+  const currentOpacity = activeOverlays.length ? activeOverlays[0].opacity : 0.72;
+  const pct = Math.round(currentOpacity * 100);
+
+  const applyQuickOpacity = (val: number) => {
+    const clamped = Math.max(0, Math.min(1, val));
+    // Cập nhật ngay trên Leaflet layer để kéo mượt 60fps
+    for (const ly of overlayRef.current.values()) {
+      const withOpacity = ly as unknown as { setOpacity?: (v: number) => void; setStyle?: (s: L.PathOptions) => void };
+      if (withOpacity.setOpacity) withOpacity.setOpacity(clamped);
+      else if (withOpacity.setStyle) withOpacity.setStyle({ opacity: clamped, fillOpacity: clamped * 0.35 });
+    }
+    onOverlayOpacityChange?.(clamped);
+  };
+
+  return (
+    <div className={`relative ${className ?? ''}`} style={{ height, width: '100%', borderRadius: 14, overflow: 'hidden' }}>
+      <div ref={boxRef} style={{ height: '100%', width: '100%' }} />
+
+      {/* Thanh kéo độ mờ quy hoạch nổi ngay trên bản đồ khi có lớp quy hoạch đang bật */}
+      {activeOverlays.length > 0 && onOverlayOpacityChange && (
+        <div
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 z-[500] w-[min(94%,440px)] rounded-xl px-3 py-2 border border-gold-500/35 shadow-2xl backdrop-blur-md"
+          style={{ background: 'rgba(12, 18, 15, 0.86)' }}
+          onClick={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          onWheel={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <span className="text-mist-100 font-semibold tracking-tight truncate" style={{ fontSize: '12px' }}>
+              Độ mờ quy hoạch trên nền Google
+              {activeOverlays.length > 1 ? ` (${activeOverlays.length} lớp)` : ''}
+            </span>
+            <span className="num text-gold-400 font-bold shrink-0" style={{ fontSize: '12px' }}>
+              {pct}%
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-mist-400 shrink-0" style={{ fontSize: '10px' }}>Vệ tinh</span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={pct}
+              aria-label="Độ mờ lớp quy hoạch trên nền Google Map"
+              onChange={(e) => applyQuickOpacity(Number(e.target.value) / 100)}
+              className="flex-1 accent-gold-500 cursor-pointer"
+            />
+            <span className="text-mist-400 shrink-0" style={{ fontSize: '10px' }}>Quy hoạch</span>
+          </div>
+          <div className="flex items-center justify-between gap-1 mt-1.5">
+            <span className="text-mist-500 truncate" style={{ fontSize: '10px' }}>
+              Kéo qua lại để soi đúng nhà/đường trên ảnh thật
+            </span>
+            <div className="flex items-center gap-1 shrink-0">
+              {OPACITY_PRESETS.map((pr) => (
+                <button
+                  key={pr.label}
+                  type="button"
+                  title={pr.title}
+                  onClick={() => applyQuickOpacity(pr.value)}
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-mono transition-colors ${
+                    Math.abs(pct - pr.value * 100) <= 3
+                      ? 'bg-gold-500 text-black font-bold'
+                      : 'bg-white/[0.08] text-mist-300 hover:bg-white/[0.15]'
+                  }`}
+                >
+                  {pr.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }

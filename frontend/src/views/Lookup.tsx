@@ -613,6 +613,15 @@ export default function Lookup() {
             zoom={point ? 14 : 5}
             base={baseMap}
             overlays={overlays}
+            onOverlayOpacityChange={(opacity) =>
+              setZoneVis((prev) => {
+                const next = { ...prev };
+                for (const id of Object.keys(next)) {
+                  if (next[id]?.on) next[id] = { ...next[id], opacity };
+                }
+                return next;
+              })
+            }
             showBaseSwitcher={false}
             onPick={(p) => { setInput(roundCoord(p)); resolvePoint(p, 'Chọn trên bản đồ'); }}
           />
@@ -696,7 +705,7 @@ export default function Lookup() {
                             <span className="text-mist-400" style={{ fontSize: '11px' }}>Độ mờ</span>
                             <input
                               type="range"
-                              min={15}
+                              min={0}
                               max={100}
                               value={Math.round(st.opacity * 100)}
                               onChange={(e) => setZoneVis((v) => ({ ...v, [l.id]: { on: true, opacity: Number(e.target.value) / 100 } }))}
