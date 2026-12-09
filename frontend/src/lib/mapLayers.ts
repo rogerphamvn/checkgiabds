@@ -25,7 +25,7 @@ export const BASEMAPS: BaseDef[] = [
   {
     key: 'google-roadmap',
     label: 'Google · Đường phố',
-    url: 'https://mt{s}.google.com/vt/lyrs=m&hl=vi&gl=vn&x={x}&y={y}&z={z}',
+    url: 'https://mt{s}.google.com/vt/lyrs=m&hl=vi&gl=vn&scale=2&x={x}&y={y}&z={z}',
     subdomains: ['0', '1', '2', '3'],
     attribution: '&copy; Google Maps',
     maxZoom: 21,
@@ -33,7 +33,7 @@ export const BASEMAPS: BaseDef[] = [
   {
     key: 'google-satellite',
     label: 'Google · Vệ tinh',
-    url: 'https://mt{s}.google.com/vt/lyrs=s&hl=vi&gl=vn&x={x}&y={y}&z={z}',
+    url: 'https://mt{s}.google.com/vt/lyrs=s&hl=vi&gl=vn&scale=2&x={x}&y={y}&z={z}',
     subdomains: ['0', '1', '2', '3'],
     attribution: '&copy; Google Maps',
     maxZoom: 21,
@@ -41,7 +41,7 @@ export const BASEMAPS: BaseDef[] = [
   {
     key: 'google-hybrid',
     label: 'Google · Vệ tinh + nhãn',
-    url: 'https://mt{s}.google.com/vt/lyrs=y&hl=vi&gl=vn&x={x}&y={y}&z={z}',
+    url: 'https://mt{s}.google.com/vt/lyrs=y&hl=vi&gl=vn&scale=2&x={x}&y={y}&z={z}',
     subdomains: ['0', '1', '2', '3'],
     attribution: '&copy; Google Maps',
     maxZoom: 21,

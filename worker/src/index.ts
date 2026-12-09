@@ -13,6 +13,7 @@ export interface Env {
   ASSETS: Fetcher;
   AUTH_SECRET: string;
   ADMIN_EMAIL: string;
+  GOOGLE_CLIENT_ID?: string;
   LOGIN_LIMITER?: { limit: (o: { key: string }) => Promise<{ success: boolean }> };
 }
 
@@ -112,7 +113,18 @@ async function signToken(env: Env, u: { id: string; email: string; token_key: st
   })));
   return `${head}.${body}.${await hmac(env.AUTH_SECRET, `${head}.${body}`)}`;
 }
-type UserRow = { id: string; email: string; password_hash: string; token_key: string; created: string; updated: string };
+type UserRow = {
+  id: string;
+  email: string;
+  password_hash: string;
+  token_key: string;
+  name?: string;
+  role?: string;
+  picture?: string;
+  auth_provider?: string;
+  created: string;
+  updated: string;
+};
 
 async function authUser(req: Request, env: Env): Promise<UserRow | null> {
   let t = req.headers.get('Authorization') || '';
@@ -129,13 +141,25 @@ async function authUser(req: Request, env: Env): Promise<UserRow | null> {
   return u;
 }
 function isAdmin(u: UserRow | null, env: Env): boolean {
+  if (!u) return false;
   const want = (env.ADMIN_EMAIL || '').trim().toLowerCase();
-  return !!u && !!want && u.email.toLowerCase() === want;
+  return (!!want && u.email.toLowerCase() === want) || u.role === 'super_admin';
 }
-function userRecord(u: UserRow) {
+function userRecord(u: UserRow, env?: Env) {
+  const superAdmin = env ? isAdmin(u, env) : u.role === 'super_admin';
   return {
-    id: u.id, email: u.email, verified: true, emailVisibility: false,
-    collectionId: 'users', collectionName: 'users', created: u.created, updated: u.updated,
+    id: u.id,
+    email: u.email,
+    name: u.name || '',
+    role: superAdmin ? 'super_admin' : (u.role || 'user'),
+    picture: u.picture || '',
+    auth_provider: u.auth_provider || 'password',
+    verified: true,
+    emailVisibility: false,
+    collectionId: 'users',
+    collectionName: 'users',
+    created: u.created,
+    updated: u.updated,
   };
 }
 
@@ -374,12 +398,74 @@ async function login(env: Env, req: Request): Promise<Response> {
   if (!identity || !password) return err(400, 'Failed to authenticate.');
   const u = await env.DB.prepare('SELECT * FROM users WHERE lower(email) = ?').bind(identity).first<UserRow>();
   if (!u || !(await verifyPassword(password, u.password_hash))) return err(400, 'Failed to authenticate.');
-  return json({ token: await signToken(env, u), record: userRecord(u) });
+  return json({ token: await signToken(env, u), record: userRecord(u, env) });
 }
 async function refresh(env: Env, req: Request): Promise<Response> {
   const u = await authUser(req, env);
   if (!u) return err(401, 'The request requires valid record authorization token.');
-  return json({ token: await signToken(env, u), record: userRecord(u) });
+  return json({ token: await signToken(env, u), record: userRecord(u, env) });
+}
+async function registerUser(env: Env, req: Request): Promise<Response> {
+  const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
+  if (env.LOGIN_LIMITER) {
+    const { success } = await env.LOGIN_LIMITER.limit({ key: `reg:${ip}` });
+    if (!success) return err(429, 'Thử quá nhiều lần, vui lòng chờ một phút.');
+  }
+  const body = await readBody(req);
+  const email = String(body?.email ?? '').trim().toLowerCase();
+  const password = String(body?.password ?? '');
+  const name = String(body?.name ?? '').trim().slice(0, 80);
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return err(400, 'Email không hợp lệ.');
+  if (password.length < 8) return err(400, 'Mật khẩu tối thiểu 8 ký tự.');
+  const exists = await env.DB.prepare('SELECT id FROM users WHERE lower(email) = ?').bind(email).first();
+  if (exists) return err(409, 'Email này đã được đăng ký. Vui lòng đăng nhập.');
+  const id = newId();
+  const tk = newId() + newId();
+  const ts = nowPB();
+  const role = (env.ADMIN_EMAIL || '').trim().toLowerCase() === email ? 'super_admin' : 'user';
+  // Không cho phép tự đăng ký chiếm quyền Super Admin
+  if (role === 'super_admin') return err(403, 'Tài khoản quản trị không thể tự đăng ký qua form này.');
+  await env.DB.prepare(
+    'INSERT INTO users (id, email, password_hash, token_key, name, role, picture, auth_provider, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?)',
+  ).bind(id, email, await hashPassword(password), tk, name || email.split('@')[0], 'user', '', 'password', ts, ts).run();
+  const u: UserRow = { id, email, password_hash: '', token_key: tk, name: name || email.split('@')[0], role: 'user', picture: '', auth_provider: 'password', created: ts, updated: ts };
+  return json({ token: await signToken(env, u), record: userRecord(u, env) }, 201);
+}
+async function googleAuth(env: Env, req: Request): Promise<Response> {
+  const clientId = (env.GOOGLE_CLIENT_ID || '').trim();
+  if (!clientId) return err(503, 'Đăng nhập Google chưa được cấu hình GOOGLE_CLIENT_ID trên máy chủ.');
+  const body = await readBody(req);
+  const credential = String(body?.credential ?? '').trim();
+  if (!credential) return err(400, 'Thiếu mã xác thực Google.');
+  const vr = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+  if (!vr.ok) return err(401, 'Mã xác thực Google không hợp lệ hoặc đã hết hạn.');
+  const info = (await vr.json()) as { aud?: string; email?: string; email_verified?: string | boolean; name?: string; picture?: string; exp?: string };
+  if (info.aud !== clientId) return err(401, 'Google Client ID không khớp.');
+  if (!(info.email_verified === true || info.email_verified === 'true')) return err(401, 'Email Google chưa được xác minh.');
+  const email = (info.email || '').trim().toLowerCase();
+  if (!email) return err(400, 'Không đọc được email từ Google.');
+  const wantAdmin = (env.ADMIN_EMAIL || '').trim().toLowerCase();
+  const role = wantAdmin && email === wantAdmin ? 'super_admin' : 'user';
+  const name = (info.name || email.split('@')[0]).slice(0, 80);
+  const picture = (info.picture || '').slice(0, 500);
+  const ts = nowPB();
+  const existing = await env.DB.prepare('SELECT * FROM users WHERE lower(email) = ?').bind(email).first<UserRow>();
+  let u: UserRow;
+  if (existing) {
+    const nextRole = existing.role === 'super_admin' || role === 'super_admin' ? 'super_admin' : 'user';
+    await env.DB.prepare('UPDATE users SET name = ?, picture = ?, role = ?, updated = ? WHERE id = ?')
+      .bind(name || existing.name || '', picture || existing.picture || '', nextRole, ts, existing.id).run();
+    u = { ...existing, name: name || existing.name, picture: picture || existing.picture, role: nextRole, updated: ts };
+  } else {
+    const id = newId();
+    const tk = newId() + newId();
+    const randPw = await hashPassword(newId() + newId() + newId());
+    await env.DB.prepare(
+      'INSERT INTO users (id, email, password_hash, token_key, name, role, picture, auth_provider, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?)',
+    ).bind(id, email, randPw, tk, name, role, picture, 'google', ts, ts).run();
+    u = { id, email, password_hash: '', token_key: tk, name, role, picture, auth_provider: 'google', created: ts, updated: ts };
+  }
+  return json({ token: await signToken(env, u), record: userRecord(u, env) });
 }
 async function changePassword(env: Env, req: Request, id: string): Promise<Response> {
   const u = await authUser(req, env);
@@ -394,7 +480,7 @@ async function changePassword(env: Env, req: Request, id: string): Promise<Respo
   const ts = nowPB();
   await env.DB.prepare('UPDATE users SET password_hash = ?, token_key = ?, updated = ? WHERE id = ?')
     .bind(await hashPassword(password), newId() + newId(), ts, u.id).run();
-  return json(userRecord({ ...u, updated: ts }));
+  return json(userRecord({ ...u, updated: ts }, env));
 }
 
 // ---- mở rộng: bung link Google Maps, tìm tin rao bán live (Nhà Tốt công khai), tile-proxy cho cổng GIS .gov.vn
@@ -656,6 +742,109 @@ async function liveSearch(url: URL): Promise<Response> {
   });
 }
 
+const WARD_RE = /^(xã|phường|thị trấn|phuong|xa|thi tran)\b/i;
+
+async function reverseGeocodeApi(url: URL): Promise<Response> {
+  const lat = Number(url.searchParams.get('lat'));
+  const lng = Number(url.searchParams.get('lng'));
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    return err(400, 'Toạ độ không hợp lệ.');
+  }
+  // 1) Thử Nominatim (chi tiết tên đường + xã/phường, timeout ngắn 3.5s)
+  try {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 3500);
+    const r = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=jsonv2&zoom=18&accept-language=vi&addressdetails=1`,
+      { signal: ac.signal, headers: { 'User-Agent': 'DinhGiaDatApp/2.0 (https://checkgiabds.checkgiabds-worker.workers.dev)' } },
+    );
+    clearTimeout(timer);
+    if (r.ok) {
+      const d = (await r.json()) as { display_name?: string; address?: Record<string, string | undefined> };
+      const a = d.address || {};
+      const countyIsWard = Boolean(a.county && WARD_RE.test(a.county));
+      const villageIsWard = Boolean(a.village && WARD_RE.test(a.village));
+      const townIsWard = Boolean(a.town && WARD_RE.test(a.town));
+      const suburb = a.suburb || a.ward || a.quarter || (countyIsWard ? a.county : undefined) || (villageIsWard ? a.village : undefined) || (townIsWard ? a.town : undefined) || a.neighbourhood || a.village;
+      const district = a.city_district || a.district || (!countyIsWard ? a.county : undefined);
+      const state = a.state || a.province;
+      if (d.display_name || state || suburb) {
+        return json({
+          ok: true, provider: 'nominatim', display: d.display_name || '',
+          road: a.road || a.pedestrian || a.residential, suburb, district,
+          city: a.city || (!townIsWard ? a.town : undefined) || a.municipality, state, postcode: a.postcode,
+        });
+      }
+    }
+  } catch { /* fallback BigDataCloud + ArcGIS */ }
+
+  // 2) Fallback song song BigDataCloud + ArcGIS World Geocoder (siêu nhanh, 99.99% uptime)
+  const [bdc, arc] = await Promise.all([
+    fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=vi`, {
+      headers: { 'User-Agent': 'DinhGiaDatApp/2.0' },
+    }).then((r) => (r.ok ? r.json() : null)).catch(() => null) as Promise<{
+      principalSubdivision?: string; city?: string; locality?: string; postcode?: string;
+      localityInfo?: { administrative?: { adminLevel?: number; name?: string }[] };
+    } | null>,
+    fetch(`https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?location=${lng},${lat}&f=pjson&langCode=vi`, {
+      headers: { 'User-Agent': 'DinhGiaDatApp/2.0' },
+    }).then((r) => (r.ok ? r.json() : null)).catch(() => null) as Promise<{
+      address?: { Match_addr?: string; LongLabel?: string; Address?: string; Neighborhood?: string; District?: string; Subregion?: string; City?: string; Region?: string; Postal?: string };
+    } | null>,
+  ]);
+
+  const admins = bdc?.localityInfo?.administrative || [];
+  const state = bdc?.principalSubdivision || admins.find((x) => x.adminLevel === 4)?.name || arc?.address?.Region || '';
+  const lvl6 = admins.find((x) => x.adminLevel === 6)?.name || '';
+  const lvl8 = admins.find((x) => x.adminLevel === 8 || x.adminLevel === 7)?.name || '';
+  const road = arc?.address?.Address || '';
+  const suburb = lvl8 || (WARD_RE.test(bdc?.locality || '') ? bdc?.locality : '') || arc?.address?.Neighborhood || bdc?.locality || '';
+  const district = (lvl6 && lvl6 !== suburb ? lvl6 : '') || arc?.address?.District || arc?.address?.Subregion || (arc?.address?.City && arc.address.City !== state ? arc.address.City : '') || (bdc?.city && bdc.city !== state ? bdc.city : '');
+  const display = [road, suburb, district, state, 'Việt Nam'].filter(Boolean).join(', ') || arc?.address?.LongLabel || '';
+  if (display || state) {
+    return json({ ok: true, provider: 'bigdatacloud+arcgis', display, road, suburb, district, city: bdc?.city || arc?.address?.City, state, postcode: bdc?.postcode || arc?.address?.Postal });
+  }
+  return json({ ok: false, display: '' });
+}
+
+async function geocodeApi(url: URL): Promise<Response> {
+  const q = (url.searchParams.get('q') || '').trim();
+  if (!q) return err(400, 'Thiếu địa chỉ.');
+  // 1) Nominatim (timeout 3.5s)
+  try {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 3500);
+    const qs = new URLSearchParams({ q, format: 'jsonv2', limit: '1', countrycodes: 'vn', 'accept-language': 'vi' });
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?${qs.toString()}`, {
+      signal: ac.signal,
+      headers: { 'User-Agent': 'DinhGiaDatApp/2.0' },
+    });
+    clearTimeout(timer);
+    if (r.ok) {
+      const rows = (await r.json()) as { display_name?: string; lat?: string; lon?: string }[];
+      if (rows?.[0]?.lat && rows?.[0]?.lon) {
+        return json({ ok: true, display: rows[0].display_name || q, lat: parseFloat(rows[0].lat), lng: parseFloat(rows[0].lon) });
+      }
+    }
+  } catch { /* fallback ArcGIS */ }
+
+  // 2) ArcGIS findAddressCandidates
+  try {
+    const qs = new URLSearchParams({ SingleLine: q, countryCode: 'VNM', f: 'pjson', maxLocations: '1', langCode: 'vi' });
+    const r = await fetch(`https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?${qs.toString()}`, {
+      headers: { 'User-Agent': 'DinhGiaDatApp/2.0' },
+    });
+    if (r.ok) {
+      const d = (await r.json()) as { candidates?: { address?: string; location?: { y: number; x: number } }[] };
+      const c = d?.candidates?.[0];
+      if (c?.location) {
+        return json({ ok: true, display: c.address || q, lat: c.location.y, lng: c.location.x });
+      }
+    }
+  } catch { /* ignore */ }
+  return json({ ok: false });
+}
+
 async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   const path = url.pathname.replace(/\/+$/, '');
   const m = req.method.toUpperCase();
@@ -667,6 +856,13 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === '/api/expand-maps' && m === 'GET') return expandMapsLink(url);
   if (path === '/api/live-search' && m === 'GET') return liveSearch(url);
   if (path === '/api/tile-proxy' && m === 'GET') return tileProxy(url);
+  if (path === '/api/reverse-geocode' && m === 'GET') return reverseGeocodeApi(url);
+  if (path === '/api/geocode' && m === 'GET') return geocodeApi(url);
+  if (path === '/api/auth/register' && m === 'POST') return registerUser(env, req);
+  if (path === '/api/auth/google/config' && m === 'GET') {
+    return json({ enabled: Boolean((env.GOOGLE_CLIENT_ID || '').trim()), clientId: (env.GOOGLE_CLIENT_ID || '').trim() });
+  }
+  if (path === '/api/auth/google' && m === 'POST') return googleAuth(env, req);
 
   // auth của tài khoản quản trị (collection `users`)
   if (path === '/api/collections/users/auth-with-password' && m === 'POST') return login(env, req);

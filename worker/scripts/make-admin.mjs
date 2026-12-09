@@ -39,8 +39,8 @@ const id = rand(15, 'abcdefghijklmnopqrstuvwxyz0123456789');
 const tk = rand(30, 'abcdefghijklmnopqrstuvwxyz0123456789');
 const ts = new Date().toISOString().replace('T', ' ');
 const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
-const sql = `INSERT INTO users (id,email,password_hash,token_key,created,updated) VALUES (${q(id)},${q(email)},${q(hash)},${q(tk)},${q(ts)},${q(ts)}) `
-  + `ON CONFLICT(email) DO UPDATE SET password_hash=excluded.password_hash, token_key=excluded.token_key, updated=excluded.updated;`;
+const sql = `INSERT INTO users (id,email,password_hash,token_key,name,role,auth_provider,created,updated) VALUES (${q(id)},${q(email)},${q(hash)},${q(tk)},${q('Super Admin')},${q('super_admin')},${q('password')},${q(ts)},${q(ts)}) `
+  + `ON CONFLICT(email) DO UPDATE SET password_hash=excluded.password_hash, token_key=excluded.token_key, role='super_admin', updated=excluded.updated;`;
 
 const tmp = join(mkdtempSync(join(tmpdir(), 'giadat-')), 'admin.sql');
 writeFileSync(tmp, sql, 'utf8');

@@ -1,8 +1,9 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { Compass, Map, Database, Bot, Settings as Cog, Lock, LogOut, BarChart3, Layers, Building2, Landmark, ShieldCheck, Sparkles } from 'lucide-react';
+import { Compass, Map, Database, Bot, Settings as Cog, LogOut, BarChart3, Layers, Building2, Landmark, ShieldCheck, Sparkles, LogIn, User } from 'lucide-react';
 import { DataProvider, useStore } from './lib/store';
 import { AdminProvider, useAdmin } from './lib/auth';
 import { AdminGate } from './components/AdminGate';
+import { AuthModal } from './components/AuthModal';
 import { PanelSkeleton } from './components/Panel';
 import Lookup from './views/Lookup';
 import { loadIndex } from './lib/market';
@@ -18,13 +19,14 @@ const Project = lazy(() => import('./views/Project'));
 const LandResearch = lazy(() => import('./views/LandResearch'));
 
 type Key = 'lookup' | 'project' | 'zoning' | 'market' | 'atlas' | 'land' | 'data' | 'agents' | 'settings';
+const ADMIN_KEYS: Key[] = ['land', 'data', 'agents', 'settings'];
 
 const NAV: { key: Key; label: string; short: string; desc: string; icon: typeof Compass; admin?: boolean }[] = [
   { key: 'lookup', label: 'Tra cứu', short: 'Tra cứu', desc: 'Định vị thửa đất, tra giá nhà nước & thị trường', icon: Compass },
   { key: 'project', label: 'Hồ sơ dự án', short: 'Dự án', desc: 'Phân tích dự án và xuất video hồ sơ', icon: Building2 },
-  { key: 'zoning', label: 'Bản đồ quy hoạch', short: 'Quy hoạch', desc: 'Lớp bản đồ quy hoạch công khai', icon: Layers },
-  { key: 'market', label: 'Bảng giá thị trường', short: 'Bảng giá', desc: 'Trung vị giá rao bán theo xã/phường', icon: BarChart3 },
-  { key: 'atlas', label: 'Toàn cảnh thị trường', short: 'Toàn cảnh', desc: 'Bức tranh giá theo tỉnh/thành', icon: Map },
+  { key: 'zoning', label: 'Bản đồ quy hoạch', short: 'Quy hoạch', desc: 'Lớp bản đồ quy hoạch công khai phủ trên Google Map', icon: Layers },
+  { key: 'market', label: 'Bảng giá thị trường', short: 'Bảng giá', desc: 'Trung vị giá rao bán theo xã/phường & loại đất', icon: BarChart3 },
+  { key: 'atlas', label: 'Toàn cảnh thị trường', short: 'Toàn cảnh', desc: 'Bức tranh giá theo tỉnh/thành trên toàn quốc', icon: Map },
   { key: 'land', label: 'Bảng giá nhà nước', short: 'Giá NN', desc: 'Tra cứu & nạp bảng giá đất theo quyết định', icon: Landmark, admin: true },
   { key: 'data', label: 'Kho bảng giá', short: 'Dữ liệu', desc: 'Quản lý dữ liệu bảng giá đất', icon: Database, admin: true },
   { key: 'agents', label: 'AI Agent', short: 'AI', desc: 'Kết nối mô hình AI bằng key của bạn', icon: Bot, admin: true },
@@ -40,26 +42,39 @@ function BrandMark({ size = 36 }: { size?: number }) {
 }
 
 function Shell() {
+  const { user, isSuperAdmin, ready, openAuthModal, logout } = useAdmin();
   const [tab, setTabState] = useState<Key>(() => {
     const h = (typeof window !== 'undefined' ? window.location.hash.replace('#', '') : '') as Key;
     const ok: Key[] = ['lookup', 'project', 'zoning', 'market', 'atlas', 'land', 'data', 'agents', 'settings'];
     return ok.includes(h) ? h : 'lookup';
   });
   const setTab = (k: Key) => {
+    if (ADMIN_KEYS.includes(k) && !isSuperAdmin) {
+      setTabState('lookup');
+      if (typeof window !== 'undefined') window.history.replaceState(null, '', '#lookup');
+      return;
+    }
     setTabState(k);
     if (typeof window !== 'undefined') {
       window.history.replaceState(null, '', `#${k}`);
       window.scrollTo({ top: 0 });
     }
   };
+
+  // Nếu không phải Super Admin mà đang mở tab quản trị (hoặc vừa đăng xuất) -> tự đưa về Tra cứu
+  useEffect(() => {
+    if (ready && !isSuperAdmin && ADMIN_KEYS.includes(tab)) {
+      setTabState('lookup');
+      if (typeof window !== 'undefined') window.history.replaceState(null, '', '#lookup');
+    }
+  }, [ready, isSuperAdmin, tab]);
+
   const { listings, landPrices, settings } = useStore();
   const [staticN, setStaticN] = useState<number | null>(null);
   useEffect(() => {
     loadIndex().then((d) => setStaticN(d.n_posts)).catch(() => setStaticN(null));
   }, []);
-  const { admin, logout } = useAdmin();
 
-  // giữ tab đang chọn luôn nằm trong vùng nhìn thấy của thanh điều hướng mobile
   const mobileNavRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const el = mobileNavRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
@@ -70,6 +85,8 @@ function Shell() {
   const nPosts = staticN ?? listings.length;
   const publicNav = NAV.filter((n) => !n.admin);
   const adminNav = NAV.filter((n) => n.admin);
+  // Chỉ Super Admin mới thấy nhóm Quản trị trên cả desktop và mobile
+  const visibleMobileNav = isSuperAdmin ? NAV : publicNav;
 
   const renderNavItem = (n: (typeof NAV)[number]) => {
     const Icon = n.icon;
@@ -84,7 +101,6 @@ function Shell() {
       >
         <Icon className="nav-icon" aria-hidden />
         <span className="truncate">{n.label}</span>
-        {n.admin && !admin && <Lock className="w-3 h-3 ml-auto shrink-0 text-mist-500" aria-label="cần đăng nhập quản trị" />}
       </button>
     );
   };
@@ -105,10 +121,15 @@ function Shell() {
         <nav className="flex flex-col gap-0.5" aria-label="Các mục">
           <div className="nav-group-label">Tra cứu</div>
           {publicNav.map(renderNavItem)}
-          <div className="nav-group-label mt-3 flex items-center gap-1.5">
-            Quản trị {!admin && <Lock className="w-2.5 h-2.5" aria-hidden />}
-          </div>
-          {adminNav.map(renderNavItem)}
+
+          {isSuperAdmin && (
+            <>
+              <div className="nav-group-label mt-3 flex items-center gap-1.5 text-gold-400">
+                <ShieldCheck className="w-3 h-3" aria-hidden /> Quản trị (Super Admin)
+              </div>
+              {adminNav.map(renderNavItem)}
+            </>
+          )}
         </nav>
 
         <div className="mt-auto space-y-2.5">
@@ -123,20 +144,32 @@ function Shell() {
                 <dt>Bảng giá NN</dt>
                 <dd className={landPrices.length ? 'num text-mist-50' : 'text-mist-500'}>{landPrices.length ? landPrices.length.toLocaleString('vi-VN') : 'chưa nạp'}</dd>
               </div>
-              <div className="flex justify-between gap-2 text-mist-300">
-                <dt>AI</dt>
-                <dd className={settings.api_key ? 'text-jade-400' : 'text-mist-500'}>{settings.api_key ? 'đã nối' : 'chưa nối'}</dd>
-              </div>
+              {isSuperAdmin && (
+                <div className="flex justify-between gap-2 text-mist-300">
+                  <dt>AI</dt>
+                  <dd className={settings.api_key ? 'text-jade-400' : 'text-mist-500'}>{settings.api_key ? 'đã nối' : 'chưa nối'}</dd>
+                </div>
+              )}
             </dl>
           </div>
 
-          {admin ? (
+          {user ? (
             <div className="panel-flat p-3.5">
-              <div className="flex items-center gap-2">
-                <span className="icon-tile icon-tile-jade !w-7 !h-7 !rounded-lg"><ShieldCheck className="w-3.5 h-3.5" aria-hidden /></span>
+              <div className="flex items-center gap-2.5">
+                {user.picture ? (
+                  <img src={user.picture} alt="" className="w-8 h-8 rounded-lg object-cover shrink-0 border border-white/10" referrerPolicy="no-referrer" />
+                ) : (
+                  <span className={`icon-tile ${isSuperAdmin ? '' : 'icon-tile-jade'} !w-8 !h-8 !rounded-lg shrink-0`}>
+                    {isSuperAdmin ? <ShieldCheck className="w-4 h-4" aria-hidden /> : <User className="w-4 h-4" aria-hidden />}
+                  </span>
+                )}
                 <div className="min-w-0">
-                  <div className="label-xs !tracking-wider">Quản trị</div>
-                  <div className="text-mist-100 truncate" style={{ fontSize: 'var(--fs-micro)' }}>{admin.email}</div>
+                  <div className={`label-xs !tracking-wider ${isSuperAdmin ? 'text-gold-400' : 'text-jade-400'}`}>
+                    {isSuperAdmin ? 'Super Admin' : 'Thành viên'}
+                  </div>
+                  <div className="text-mist-100 truncate" style={{ fontSize: 'var(--fs-micro)' }} title={user.email}>
+                    {user.name || user.email}
+                  </div>
                 </div>
               </div>
               <button
@@ -152,11 +185,16 @@ function Shell() {
               </button>
             </div>
           ) : (
-            <button type="button" onClick={() => setTab('data')} className="panel-flat p-3 w-full text-left flex items-center gap-2.5">
-              <span className="icon-tile icon-tile-mist !w-7 !h-7 !rounded-lg"><Lock className="w-3.5 h-3.5" aria-hidden /></span>
-              <span className="text-mist-300" style={{ fontSize: 'var(--fs-micro)' }}>Khu quản trị đang khoá</span>
+            <button
+              type="button"
+              onClick={() => openAuthModal('login')}
+              className="btn btn-gold w-full !min-h-[40px] py-2"
+              style={{ fontSize: 'var(--fs-micro)' }}
+            >
+              <LogIn className="w-3.5 h-3.5" aria-hidden /> Đăng nhập / Tạo tài khoản
             </button>
           )}
+
           <div className="flex items-center gap-1.5 text-mist-500 px-1" style={{ fontSize: '11px' }}>
             <span className="relative flex h-2 w-2" aria-hidden>
               <span className="absolute inline-flex h-full w-full rounded-full bg-jade-400 opacity-60 animate-ping" />
@@ -189,9 +227,25 @@ function Shell() {
             <span className="chip chip-jade chip-dot" title="Số tin rao bán thật trong kho">
               <span className="num">{nPosts.toLocaleString('vi-VN')}</span> tin
             </span>
-            <span className={`chip hidden sm:inline-flex ${settings.api_key ? 'chip-gold' : ''}`} title="Trạng thái kết nối AI">
-              <Sparkles className="w-3 h-3" aria-hidden /> AI {settings.api_key ? 'đã nối' : 'chưa nối'}
-            </span>
+            {isSuperAdmin && (
+              <span className={`chip hidden sm:inline-flex ${settings.api_key ? 'chip-gold' : ''}`} title="Trạng thái kết nối AI">
+                <Sparkles className="w-3 h-3" aria-hidden /> AI {settings.api_key ? 'đã nối' : 'chưa nối'}
+              </span>
+            )}
+            {!user ? (
+              <button type="button" onClick={() => openAuthModal('login')} className="chip chip-gold">
+                <LogIn className="w-3 h-3" aria-hidden /> Đăng nhập
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => { logout(); setTab('lookup'); }}
+                className="chip md:hidden"
+                title={`Đăng xuất (${user.email})`}
+              >
+                <LogOut className="w-3 h-3" aria-hidden /> Thoát
+              </button>
+            )}
           </div>
         </header>
 
@@ -199,19 +253,19 @@ function Shell() {
           <Suspense fallback={<PanelSkeleton label={`Đang tải ${current.label}…`} />}>
           {tab === 'lookup' && <Lookup />}
           {tab === 'project' && <Project />}
-          {tab === 'land' && (admin ? <LandResearch /> : <AdminGate what="bảng giá nhà nước" />)}
+          {tab === 'land' && (isSuperAdmin ? <LandResearch /> : <AdminGate what="bảng giá nhà nước" />)}
           {tab === 'zoning' && <Zoning />}
           {tab === 'market' && <Market />}
           {tab === 'atlas' && <Atlas />}
-          {tab === 'data' && (admin ? <DataVault /> : <AdminGate what="kho bảng giá" />)}
-          {tab === 'agents' && (admin ? <Agents /> : <AdminGate what="AI Agent" />)}
-          {tab === 'settings' && (admin ? <Settings /> : <AdminGate what="cài đặt hệ thống" />)}
+          {tab === 'data' && (isSuperAdmin ? <DataVault /> : <AdminGate what="kho bảng giá" />)}
+          {tab === 'agents' && (isSuperAdmin ? <Agents /> : <AdminGate what="AI Agent" />)}
+          {tab === 'settings' && (isSuperAdmin ? <Settings /> : <AdminGate what="cài đặt hệ thống" />)}
           </Suspense>
         </div>
       </main>
 
       <nav className="mobile-nav" ref={mobileNavRef} aria-label="Điều hướng (di động)">
-        {NAV.map((n) => {
+        {visibleMobileNav.map((n) => {
           const Icon = n.icon;
           const active = tab === n.key;
           return (
@@ -225,11 +279,12 @@ function Shell() {
             >
               <Icon className="mn-icon" aria-hidden />
               <span>{n.short}</span>
-              {n.admin && !admin && <Lock className="w-2.5 h-2.5 absolute top-1 right-2 text-mist-500" aria-hidden />}
             </button>
           );
         })}
       </nav>
+
+      <AuthModal />
     </div>
   );
 }

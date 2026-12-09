@@ -1,93 +1,37 @@
-import { useState } from 'react';
-import { Lock, Loader2, LogIn } from 'lucide-react';
+import { ShieldAlert, LogIn } from 'lucide-react';
 import { useAdmin } from '../lib/auth';
-import { Panel, Banner } from './Panel';
+import { Panel } from './Panel';
 
 /**
- * Cửa đăng nhập cho khu quản trị. Tài khoản do người triển khai cấp,
- * không có nút tự đăng ký để người lạ không tạo được quyền ghi.
+ * Bảo vệ các tab quản trị khi user không phải Super Admin cố truy cập trực tiếp bằng hash (#land/#data/#agents/#settings).
  */
 export function AdminGate({ what }: { what: string }) {
-  const { login } = useAdmin();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (busy) return;
-    setErr('');
-    setBusy(true);
-    try {
-      await login(email, password);
-      setPassword('');
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Không đăng nhập được.');
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { user, openAuthModal } = useAdmin();
 
   return (
     <div className="max-w-md mx-auto mt-6 sm:mt-12">
       <Panel>
-        <div className="flex items-center gap-3 mb-4">
-          <div className="icon-tile !h-11 !w-11 !rounded-xl shrink-0" aria-hidden>
-            <Lock className="w-5 h-5" />
+        <div className="flex items-center gap-3 mb-3">
+          <div className="icon-tile icon-tile-clay !h-11 !w-11 !rounded-xl shrink-0" aria-hidden>
+            <ShieldAlert className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="label-xs">Khu quản trị</div>
+            <div className="label-xs">Giới hạn quyền truy cập</div>
             <h2 className="font-display font-bold text-mist-100" style={{ fontSize: 'var(--fs-heading)' }}>
-              Đăng nhập để mở {what}
+              Chỉ Super Admin mới mở được {what}
             </h2>
           </div>
         </div>
-
         <p className="text-mist-400 mb-4" style={{ fontSize: 'var(--fs-small)' }}>
-          Phần này dùng để nhập và sửa dữ liệu, cấu hình trợ lý AI. Khách xem bảng giá và tra cứu vẫn dùng bình thường,
-          không cần đăng nhập.
+          {user
+            ? `Tài khoản ${user.email} thuộc quyền Thành viên. Bạn có thể sử dụng đầy đủ các tính năng Tra cứu, Bản đồ quy hoạch, Hồ sơ dự án và Bảng giá thị trường.`
+            : 'Khu vực này dành riêng cho tài khoản Super Admin. Khách và thành viên thường vẫn tra cứu giá đất và xem bản đồ quy hoạch bình thường.'}
         </p>
-
-        <form onSubmit={submit} className="space-y-3">
-          <div>
-            <label htmlFor="admin-email" className="label-xs mb-1.5 block">Email quản trị</label>
-            <input
-              id="admin-email"
-              className="field w-full"
-              type="email"
-              autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="quantri@…"
-              required
-            />
-          </div>
-          <div>
-            <label htmlFor="admin-password" className="label-xs mb-1.5 block">Mật khẩu</label>
-            <input
-              id="admin-password"
-              className="field w-full"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              required
-            />
-          </div>
-
-          {err && <Banner tone="warn">{err}</Banner>}
-
-          <button className="btn btn-gold w-full py-2.5 font-semibold" type="submit" disabled={busy}>
-            {busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <LogIn className="w-4 h-4" aria-hidden />}
-            {busy ? 'Đang kiểm tra…' : 'Đăng nhập'}
+        {!user && (
+          <button type="button" onClick={() => openAuthModal('login')} className="btn btn-gold w-full">
+            <LogIn className="w-4 h-4" aria-hidden /> Đăng nhập tài khoản
           </button>
-        </form>
-
-        <div className="text-mist-400 mt-3" style={{ fontSize: 'var(--fs-micro)' }}>
-          Quên mật khẩu: liên hệ người triển khai để cấp lại. Mật khẩu đổi được ngay trong tab Cài đặt sau khi vào.
-        </div>
+        )}
       </Panel>
     </div>
   );

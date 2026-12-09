@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Layers, Plus, Trash2, Eye, EyeOff, MapPin, RefreshCw, ExternalLink } from 'lucide-react';
 import MapPanel, { type OverlayState } from '../components/MapPanel';
+import ZoningLegend from '../components/ZoningLegend';
 import {
   BASEMAPS,
   GROUP_LABEL,
@@ -29,7 +30,7 @@ const STATUS_TEXT: Record<string, { label: string; cls: string }> = {
 type Vis = Record<string, { on: boolean; opacity: number }>;
 
 export default function Zoning() {
-  const [base, setBase] = useState<BaseKey>('google-hybrid');
+  const [base, setBase] = useState<BaseKey>('google-roadmap');
   const [reg, setReg] = useState<LayerRegistry>({ version: 1, layers: [], sources: [] });
   const [custom, setCustom] = useState<ZoneLayer[]>(() => loadCustom());
   const [vis, setVis] = useState<Vis>({});
@@ -365,6 +366,8 @@ export default function Zoning() {
           </div>
         </div>
       </div>
+
+      <ZoningLegend defaultOpen />
 
       <div className="panel-flat p-3 text-mist-400" style={{ fontSize: 'var(--fs-micro)' }}>
         Lớp quy hoạch tải trực tiếp từ server của đơn vị công bố về trình duyệt (không qua máy chủ app), nên WMS/XYZ mở được là hiện được.

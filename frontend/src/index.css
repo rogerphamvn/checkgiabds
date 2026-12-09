@@ -400,8 +400,8 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
 }
 
 /* ===================== bản đồ (ngoài @layer: class do Leaflet sinh lúc chạy, không được purge) ===================== */
-  .leaflet-container { background: #09110E; font-family: 'Be Vietnam Pro', sans-serif; }
-  .leaflet-tile { filter: invert(1) hue-rotate(180deg) grayscale(0.35) brightness(0.82) contrast(0.95); }
+  .leaflet-container { background: #E5ECF0; font-family: 'Be Vietnam Pro', sans-serif; }
+  .leaflet-tile { image-rendering: -webkit-optimize-contrast; }
   .leaflet-control-attribution { background: rgba(9,17,14,0.75) !important; color: #728A7F !important; font-size: 10px !important; }
   .leaflet-control-attribution a { color: #93AA9F !important; }
   .leaflet-bar { border: 1px solid rgba(255,255,255,0.1) !important; border-radius: 10px !important; overflow: hidden; box-shadow: 0 8px 24px -12px rgba(0,0,0,0.8) !important; }

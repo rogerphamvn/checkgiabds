@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MapPin, Crosshair, Loader2, ExternalLink, Search, Map as MapIcon, Ruler, Layers, Eye, EyeOff, Radio } from 'lucide-react';
 import MapPanel, { type OverlayState } from '../components/MapPanel';
+import ZoningLegend from '../components/ZoningLegend';
 import { motion } from 'framer-motion';
 import { Panel, Stat, SectionTitle, Empty, Bar, Banner } from '../components/Panel';
 import AiAnalysis from '../components/AiAnalysis';
@@ -105,8 +106,8 @@ export default function Lookup() {
   const [liveBusy, setLiveBusy] = useState(false);
   const [liveMeta, setLiveMeta] = useState<{ source: string; scope: string; count: number } | null>(null);
 
-  // Nền Google Map + lớp quy hoạch bật/tắt ngay trên tab Tra cứu
-  const [baseMap, setBaseMap] = useState<BaseKey>('google-hybrid');
+  // Nền Google Map thật (mặc định Đường phố sắc nét như Google Maps) + lớp quy hoạch bật/tắt ngay trên tab Tra cứu
+  const [baseMap, setBaseMap] = useState<BaseKey>('google-roadmap');
   const [zoneLayers, setZoneLayers] = useState<ZoneLayer[]>([]);
   const [zoneVis, setZoneVis] = useState<Record<string, { on: boolean; opacity: number }>>({});
   const [showZoneDrawer, setShowZoneDrawer] = useState(false);
@@ -138,14 +139,33 @@ export default function Lookup() {
 
   const sortedZoneLayers = useMemo(() => {
     const provN = normalize(resolved?.provinceNew || resolved?.provinceOld || '');
+    const provOldN = normalize(resolved?.provinceOld || '');
     return [...zoneLayers].sort((a, b) => {
-      const aHit = provN && normalize(a.province || a.name).includes(provN) ? 1 : 0;
-      const bHit = provN && normalize(b.province || b.name).includes(provN) ? 1 : 0;
+      const an = normalize(`${a.province || ''} ${a.name}`);
+      const bn = normalize(`${b.province || ''} ${b.name}`);
+      const aHit = (provOldN && an.includes(provOldN) ? 2 : 0) + (provN && an.includes(provN) ? 1 : 0);
+      const bHit = (provOldN && bn.includes(provOldN) ? 2 : 0) + (provN && bn.includes(provN) ? 1 : 0);
       return bHit - aHit;
     });
   }, [zoneLayers, resolved]);
 
-  const resolvePoint = useCallback(async (p: LatLng, sourceNote?: string) => {
+  // Lớp quy hoạch gợi ý tốt nhất cho tỉnh đang định vị (để bật nhanh 1 chạm)
+  const primaryZoneLayer = useMemo(() => {
+    const provN = normalize(resolved?.provinceNew || '');
+    const provOldN = normalize(resolved?.provinceOld || '');
+    if (!provN && !provOldN) return null;
+    const match = (l: ZoneLayer) => {
+      const hay = normalize(`${l.province || ''} ${l.name}`);
+      return (provOldN && hay.includes(provOldN)) || (provN && hay.includes(provN));
+    };
+    return (
+      zoneLayers.find((l) => l.group === 'sud' && match(l)) ||
+      zoneLayers.find((l) => match(l)) ||
+      null
+    );
+  }, [zoneLayers, resolved]);
+
+  const resolvePoint = useCallback(async (p: LatLng, sourceNote?: string, addressHint?: string) => {
     setPoint(p);
     setNote(sourceNote || null);
     setBusy(true);
@@ -155,8 +175,8 @@ export default function Lookup() {
     try {
       const geo = await reverseGeocode(p);
       setPlace(geo);
-      const text = [geo?.road, geo?.suburb, geo?.district, geo?.city, geo?.state].filter(Boolean).join(', ');
-      const r = await resolveAddress(text || geo?.display || '');
+      const text = [geo?.road, geo?.suburb, geo?.district, geo?.city, geo?.state, addressHint].filter(Boolean).join(', ');
+      const r = await resolveAddress(text || geo?.display || addressHint || '');
       if (!r.ward && geo?.suburb) r.ward = geo.suburb;
       if (!r.districtOld && (r.ward || geo?.suburb)) {
         const d = await findOldDistrict(r.ward || geo?.suburb || '', r.provinceOld || r.provinceNew);
@@ -164,26 +184,32 @@ export default function Lookup() {
       }
       setResolved(r);
 
+      if (!geo && !r.provinceNew) {
+        setNote('Không lấy được tên địa chỉ từ toạ độ, vui lòng thử bấm Định vị lại.');
+      }
+
       // Gọi tìm kiếm trực tiếp theo vị trí (không chặn hiển thị dữ liệu kho)
-      setLiveBusy(true);
-      liveSearchMarket({
-        province: r.provinceNew,
-        provinceOld: r.provinceOld,
-        district: r.districtOld || geo?.district,
-        ward: r.ward || geo?.suburb,
-        lat: p.lat,
-        lng: p.lng,
-      })
-        .then((res) => {
-          if (res.ok && res.items.length) {
-            setLiveRows(res.items);
-            setLiveMeta({ source: res.source, scope: res.scope, count: res.items.length });
-          } else {
-            setLiveRows([]);
-            setLiveMeta(null);
-          }
+      if (r.provinceNew || r.provinceOld || geo?.state) {
+        setLiveBusy(true);
+        liveSearchMarket({
+          province: r.provinceNew || geo?.state,
+          provinceOld: r.provinceOld,
+          district: r.districtOld || geo?.district,
+          ward: r.ward || geo?.suburb,
+          lat: p.lat,
+          lng: p.lng,
         })
-        .finally(() => setLiveBusy(false));
+          .then((res) => {
+            if (res.ok && res.items.length) {
+              setLiveRows(res.items);
+              setLiveMeta({ source: res.source, scope: res.scope, count: res.items.length });
+            } else {
+              setLiveRows([]);
+              setLiveMeta(null);
+            }
+          })
+          .finally(() => setLiveBusy(false));
+      }
     } catch {
       setPlace(null);
       setNote('Không lấy được địa chỉ từ toạ độ (dịch vụ bản đồ không phản hồi). Vẫn tính được theo dữ liệu đã có.');
@@ -208,7 +234,9 @@ export default function Lookup() {
         if (expanded) {
           const again = parseCoordInput(expanded, lon0);
           if (again.ok) {
-            await resolvePoint(again.point, 'Bung link rút gọn thành công');
+            const placeMatch = expanded.match(/\/maps\/place\/([^/@]+)/i);
+            const hint = placeMatch ? decodeURIComponent(placeMatch[1].replace(/\+/g, ' ')) : undefined;
+            await resolvePoint(again.point, 'Bung link rút gọn thành công', hint);
             return;
           }
         }
@@ -578,6 +606,20 @@ export default function Lookup() {
                   {b.label}
                 </button>
               ))}
+              {primaryZoneLayer && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cur = zoneVis[primaryZoneLayer.id] ?? { on: false, opacity: 0.72 };
+                    setZoneVis((v) => ({ ...v, [primaryZoneLayer.id]: { on: !cur.on, opacity: cur.opacity } }));
+                  }}
+                  className={`chip ${zoneVis[primaryZoneLayer.id]?.on ? 'chip-jade' : 'chip-gold'}`}
+                  title={primaryZoneLayer.name}
+                >
+                  {zoneVis[primaryZoneLayer.id]?.on ? <Eye className="w-3.5 h-3.5" aria-hidden /> : <Layers className="w-3.5 h-3.5" aria-hidden />}
+                  {zoneVis[primaryZoneLayer.id]?.on ? 'Đang bật QH tỉnh này' : 'Bật nhanh QH tỉnh này'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setShowZoneDrawer((v) => !v)}
@@ -589,7 +631,9 @@ export default function Lookup() {
             </div>
 
             {showZoneDrawer && (
-              <div className="pt-2 border-t border-white/[0.06] space-y-1.5 max-h-56 overflow-y-auto pr-1">
+              <div className="pt-2 border-t border-white/[0.06] space-y-2">
+                <ZoningLegend />
+                <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
                 {sortedZoneLayers.length === 0 ? (
                   <div className="text-mist-400" style={{ fontSize: 'var(--fs-micro)' }}>Chưa có lớp quy hoạch nào trong danh mục.</div>
                 ) : (
@@ -644,6 +688,7 @@ export default function Lookup() {
                     );
                   })
                 )}
+                </div>
               </div>
             )}
           </div>
