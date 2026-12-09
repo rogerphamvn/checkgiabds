@@ -869,9 +869,28 @@ function extractEntities(q: string) {
   const ltMatch = LAND_CODE_RE.exec(q);
   const landType = ltMatch ? ltMatch[1].toUpperCase() : '';
 
-  // Tách cụm tên đường / phường sau "đường", "phường", "xã", "khu vực", "tại"
-  const roadM = /(?:đường|phố|phường|xã|khu vực|tại|ở)\s+([A-Za-zÀ-ỹ0-9\s]{2,36}?)(?:[,.?]|$|\s+(?:quận|huyện|tỉnh|tp|thành phố|giá|hiện|bao nhiêu|đất|odt|ont|cln))/i.exec(q);
-  const keyword = roadM ? roadM[1].trim() : '';
+  // Tách cụm tên đường / phường sau "đường", "phố", "phường", "xã", "khu vực", "tại"
+  const roadM = /(?:đường|phố|phường|xã|khu vực|tại|ở)\s+([A-Za-zÀ-ỹ0-9\s]{2,40}?)(?:[,.?()]|$|\s+(?:quận|huyện|tỉnh|tp\.?|thành phố|giá|hiện|bao nhiêu|đang|rao|bán|đất|odt|ont|cln|tmd|skc))/i.exec(q);
+  let keyword = roadM ? roadM[1].trim() : '';
+
+  // Gỡ tên tỉnh/thành nếu dính vào cuối tên đường (VD: "Bà Triệu Hà Nội" -> "Bà Triệu")
+  if (keyword) {
+    const stripTokens = [
+      province,
+      'TP. Hồ Chí Minh', 'TP Hồ Chí Minh', 'Hồ Chí Minh', 'TP.HCM', 'TPHCM', 'TP HCM', 'Sài Gòn',
+      'TP. Hà Nội', 'Hà Nội', 'TP. Đà Nẵng', 'Đà Nẵng', 'TP. Hải Phòng', 'Hải Phòng',
+      'TP. Cần Thơ', 'Cần Thơ', 'Đồng Nai', 'Lâm Đồng', 'Bình Thuận', 'Khánh Hòa',
+      'Tây Ninh', 'Thanh Hóa', 'Thái Nguyên', 'Lai Châu',
+    ].filter(Boolean);
+    for (const st of stripTokens) {
+      const re = new RegExp(`\\s*${st.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'i');
+      keyword = keyword.replace(re, '').trim();
+    }
+  }
+  if (!keyword) {
+    const subM = /\b(Phan Thiết|Mũi Né|Nhà Bè|Thủ Đức|Bình Chánh|Cần Giờ|Xuân Lộc|Long Thành|Nhơn Trạch|Biên Hòa|Hải Châu|Ngũ Hành Sơn|Nha Trang|Cam Ranh|Đà Lạt|Bảo Lộc)\b/i.exec(q);
+    if (subM) keyword = subM[1];
+  }
 
   return { province, landType, keyword };
 }
