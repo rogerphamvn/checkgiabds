@@ -75,7 +75,13 @@ function matchLandPrice(
       return { r, s };
     })
     .filter((x) => x.s >= 40)
-    .sort((a, b) => b.s - a.s || a.r.price_per_m2 - b.r.price_per_m2)
+    .sort((a, b) => {
+      if (b.s !== a.s) return b.s - a.s;
+      const aRes = /đất ở|\b(odt|ont)\b/i.test(a.r.land_type) ? 1 : 0;
+      const bRes = /đất ở|\b(odt|ont)\b/i.test(b.r.land_type) ? 1 : 0;
+      if (ctx.bucket === 'all' && aRes !== bRes) return bRes - aRes;
+      return b.r.price_per_m2 - a.r.price_per_m2;
+    })
     .slice(0, 30)
     .map((x) => x.r);
 }
@@ -321,9 +327,13 @@ export default function Lookup() {
 
     const isWardMatch = (l: Listing) => {
       if (!wardN || !l.ward) return false;
+      // Nếu đã biết quận/huyện cũ, không gom nhầm phường/xã trùng tên ở huyện/TP khác (VD Phường Xuân Hoà Long Khánh vs Xã Xuân Hòa Xuân Lộc)
+      if (distN && l.district && normalize(l.district) !== distN) return false;
       const lwKeep = normalizeKeepPrefix(l.ward);
       const lw = normalize(l.ward);
-      return (wardKeep && lwKeep === wardKeep) || lw === wardN;
+      const hasPref = /^(xa|phuong|thi tran) /.test(wardKeep) && /^(xa|phuong|thi tran) /.test(lwKeep);
+      if (hasPref) return lwKeep === wardKeep;
+      return lw === wardN;
     };
     const isDistrictMatch = (l: Listing) => Boolean(distN && l.district && normalize(l.district) === distN);
 
@@ -333,11 +343,13 @@ export default function Lookup() {
 
     // Nếu người dùng tự chọn 1 quận/huyện cụ thể trong dropdown -> dùng đúng quận/huyện đó
     if (districtPick && distHits.length) {
-      return { rows: distHits, scope: districtPick, level: 'quan/huyen' as const, wardCount: wardHits.length, nearbyCount: radiusHits.length, local: true };
+      return { rows: distHits, scope: districtPick, level: 'quan/huyen' as const, wardCount: wardHits.length, nearbyCount: Math.max(0, distHits.length - wardHits.length), local: true };
     }
 
-    // Nếu xã/phường đã có >= 5 tin (đủ để tách cả thổ cư + CLN), ưu tiên đúng xã/phường + gộp bán kính gần
-    if (wardHits.length >= 5) {
+    // Chỉ bó hẹp đúng xã/phường khi bản thân xã đó đã có đủ cả đất ở lẫn đất nông nghiệp/CLN (>= 12 tin)
+    const wardHasCln = wardHits.filter((l) => matchesLandBucket('cln', l.land_type || l.kind, l.land_group)).length >= 3;
+    const wardHasRes = wardHits.filter((l) => matchesLandBucket('o', l.land_type || l.kind, l.land_group)).length >= 3;
+    if (wardHits.length >= 12 && wardHasCln && wardHasRes) {
       const seen = new Set(wardHits.map((x) => x.url));
       const merged = [...wardHits, ...radiusHits.filter((x) => !seen.has(x.url))];
       return {
@@ -350,7 +362,7 @@ export default function Lookup() {
       };
     }
 
-    // Gộp xã/phường + trong bán kính + cùng huyện (giải quyết dứt điểm trường hợp xã có 0–4 tin như Xã Xuân Hòa!)
+    // Gộp xã/phường + lân cận trong bán kính + cùng huyện (để luôn có đủ cả Thổ cư lẫn CLN/Nông nghiệp quanh vị trí!)
     if (wardHits.length > 0 || radiusHits.length >= 2 || distHits.length >= 2) {
       const seen = new Set<string>();
       const merged: Listing[] = [];
