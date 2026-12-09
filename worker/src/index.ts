@@ -845,6 +845,464 @@ async function geocodeApi(url: URL): Promise<Response> {
   return json({ ok: false });
 }
 
+// ---- Tra cứu thông tin thửa / ô quy hoạch công khai từ cổng GIS .gov.vn (WMS GetFeatureInfo / ArcGIS Identify)
+const MERC_R = 6378137.0;
+function lngLatTo3857(lng: number, lat: number): [number, number] {
+  const x = ((lng * Math.PI) / 180) * MERC_R;
+  const y = Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) * MERC_R;
+  return [x, y];
+}
+function mercToLngLat(x: number, y: number): { lat: number; lng: number } {
+  const lng = (x / MERC_R) * (180 / Math.PI);
+  const lat = (2 * Math.atan(Math.exp(y / MERC_R)) - Math.PI / 2) * (180 / Math.PI);
+  return { lat, lng };
+}
+function extractRing(geom: { type?: string; coordinates?: unknown; rings?: unknown } | null | undefined, is3857: boolean): { lat: number; lng: number }[] | null {
+  if (!geom) return null;
+  let pts: number[][] | null = null;
+  if (geom.type === 'Polygon' && Array.isArray(geom.coordinates) && Array.isArray(geom.coordinates[0])) {
+    pts = geom.coordinates[0] as number[][];
+  } else if (geom.type === 'MultiPolygon' && Array.isArray(geom.coordinates)) {
+    const first = (geom.coordinates as number[][][][])[0]?.[0];
+    if (Array.isArray(first)) pts = first;
+  } else if (Array.isArray(geom.rings) && Array.isArray(geom.rings[0])) {
+    pts = geom.rings[0] as number[][];
+  }
+  if (!pts || pts.length < 3) return null;
+  // Giảm mật độ nhẹ nếu polygon quá nhiều đỉnh (giữ <= 160 đỉnh để vẽ mượt)
+  const step = Math.max(1, Math.ceil(pts.length / 160));
+  const out: { lat: number; lng: number }[] = [];
+  for (let i = 0; i < pts.length; i += step) {
+    const [x, y] = pts[i];
+    if (typeof x !== 'number' || typeof y !== 'number') continue;
+    const p = is3857 || Math.abs(x) > 180 ? mercToLngLat(x, y) : { lat: y, lng: x };
+    if (p.lat > 5 && p.lat < 25 && p.lng > 100 && p.lng < 112) out.push(p);
+  }
+  return out.length >= 3 ? out : null;
+}
+
+const OWNER_PRIVACY_NOTE =
+  'Thông tin tên chủ sử dụng đất thuộc dữ liệu cá nhân được bảo mật theo Nghị định 13/2023/NĐ-CP và không công khai trên các cổng GIS nhà nước; cần tra trích lục chính thức tại Văn phòng Đăng ký đất đai.';
+
+async function fetchWithTimeout(u: string, ms = 6000): Promise<Response> {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), ms);
+  try {
+    return await fetch(u, { signal: ac.signal, headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' } });
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function parcelInfoApi(url: URL): Promise<Response> {
+  const lat = Number(url.searchParams.get('lat'));
+  const lng = Number(url.searchParams.get('lng'));
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < 6 || lat > 25 || lng < 100 || lng > 112) {
+    return err(400, 'Toạ độ ngoài phạm vi Việt Nam.');
+  }
+
+  const [mx, my] = lngLatTo3857(lng, lat);
+  const d3857 = 45;
+  const bbox3857 = `${mx - d3857},${my - d3857},${mx + d3857},${my + d3857}`;
+
+  // 1) TP. Hồ Chí Minh — Sở TN&MT GeoServer WMS GetFeatureInfo
+  if (lat >= 10.35 && lat <= 11.2 && lng >= 106.35 && lng <= 107.05) {
+    const queryLayer = async (layer: string) => {
+      const u = `https://geodata-stnmt.tphcm.gov.vn/geoserver/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetFeatureInfo&LAYERS=${encodeURIComponent(layer)}&QUERY_LAYERS=${encodeURIComponent(layer)}&INFO_FORMAT=application/json&SRS=EPSG:3857&BBOX=${bbox3857}&WIDTH=101&HEIGHT=101&X=50&Y=50&FEATURE_COUNT=5`;
+      const r = await fetchWithTimeout(u, 6500);
+      if (!r.ok) return null;
+      return (await r.json()) as { features?: { id?: string; geometry?: { type?: string; coordinates?: unknown }; properties?: Record<string, unknown> }[] };
+    };
+    const [qh, rt] = await Promise.all([
+      queryLayer('tnmt:qhsdd2020').catch(() => null),
+      queryLayer('tnmt:Ranhthua_Quyhoach').catch(() => null),
+    ]);
+    const pickFeature = (fc: { features?: { id?: string; geometry?: { type?: string; coordinates?: unknown }; properties?: Record<string, unknown> }[] } | null) =>
+      fc?.features?.find((f) => {
+        const p = f.properties || {};
+        return Boolean(p.kyhieu || p.masdd || p.tenloaidat || p.loaidat || p.sohieuthua || p.soto);
+      }) || fc?.features?.[0];
+    const f1 = pickFeature(qh);
+    const f2 = pickFeature(rt);
+    const best = f1 || f2;
+    if (best) {
+      const p1 = f1?.properties || {};
+      const p2 = f2?.properties || {};
+      const code = String(p1.kyhieu || p2.masdd || '').trim();
+      const landName = String(p1.tenloaidat || p2.tenloaidat || p2.loaidat || '').trim();
+      const areaRaw = Number(p2.dientich || p1.shape_area || 0);
+      const polygon = extractRing(f1?.geometry || f2?.geometry, true);
+      return json({
+        ok: true,
+        available: true,
+        source: 'Sở Tài nguyên & Môi trường TP.HCM (geodata-stnmt.tphcm.gov.vn)',
+        source_url: 'https://geodata-stnmt.tphcm.gov.vn/geoserver/wms',
+        code,
+        land_name: landName,
+        area_m2: areaRaw > 0 ? Math.round(areaRaw * 10) / 10 : null,
+        sheet_no: String(p2.soto || p2.shbando || ''),
+        parcel_no: String(p2.sothua || p2.sohieuthua || ''),
+        decision: p1.namquyhoac ? `Quy hoạch SDĐ (${p1.namquyhoac})` : 'Bản đồ Quy hoạch SDĐ TP.HCM',
+        note: String(p1.ghichu || p2.layer || '').trim(),
+        color: String(p1.mamauhex || p2.color || ''),
+        polygon,
+        owner_note: OWNER_PRIVACY_NOTE,
+      });
+    }
+  }
+
+  // 2) TP. Đà Nẵng — Sở Xây dựng ArcGIS Identify (chỉ truy vấn lớp Polygon + Kiến trúc + Ranh giới để phản hồi nhanh)
+  if (lat >= 15.85 && lat <= 16.25 && lng >= 107.8 && lng <= 108.45) {
+    const ext = `${lng - 0.008},${lat - 0.008},${lng + 0.008},${lat + 0.008}`;
+    const u = `https://thongtinquyhoachxaydung.danang.gov.vn/arcgis/rest/services/SoXayDung/QuyHoachDoThi/MapServer/identify?geometry=${lng},${lat}&geometryType=esriGeometryPoint&sr=4326&layers=all:4,5,6,3,7,8&tolerance=2&mapExtent=${ext}&imageDisplay=400,400,96&returnGeometry=true&f=json`;
+    try {
+      const r = await fetchWithTimeout(u, 9000);
+      if (r.ok) {
+        const j = (await r.json()) as { results?: { layerId?: number; layerName?: string; value?: string; attributes?: Record<string, string>; geometry?: { rings?: unknown } }[] };
+        const hits = j.results || [];
+        if (hits.length) {
+          const polyHit = hits.find((h) => [4, 5, 6].includes(h.layerId ?? -1)) || hits[0];
+          const archHit = hits.find((h) => h.layerId === 3)?.attributes || {};
+          const pk = hits.find((h) => h.attributes?.TenPhanKhu || h.attributes?.QuyetDinhPhapLy)?.attributes || {};
+          const a0 = polyHit.attributes || {};
+          const clean = (v?: string) => (v && v !== 'Null' && v.trim() ? v.trim() : '');
+          const areaRaw = Number(a0.DienTich || a0.SHAPE_Area || 0);
+          const archNote = [
+            clean(archHit.TenKhuVuc) ? `Khu vực: ${clean(archHit.TenKhuVuc)}` : '',
+            clean(archHit.TangCaoXD) ? `Tầng cao: ${clean(archHit.TangCaoXD)}` : '',
+            clean(archHit.ChiGioiXD) ? `Chỉ giới: ${clean(archHit.ChiGioiXD)}` : '',
+          ].filter(Boolean).join(' · ');
+          return json({
+            ok: true,
+            available: true,
+            source: 'Sở Xây dựng TP. Đà Nẵng (thongtinquyhoachxaydung.danang.gov.vn)',
+            source_url: 'https://thongtinquyhoachxaydung.danang.gov.vn',
+            code: clean(a0.MaLoaiPolygon) || clean(a0.KyHieu) || (polyHit.layerId === 3 ? 'KT' : ''),
+            land_name: clean(a0.MoTa) || clean(archHit.TenKhuVuc) || clean(polyHit.value) || polyHit.layerName || '',
+            area_m2: areaRaw > 0 ? Math.round(areaRaw * 10) / 10 : null,
+            sheet_no: '',
+            parcel_no: clean(a0.OQuyHoach),
+            decision: clean(pk.QuyetDinhPhapLy) ? `QĐ ${clean(pk.QuyetDinhPhapLy)} (${clean(pk.CoQuanpheDuyet) || 'Sở Xây dựng TPĐN'})` : clean(pk.TenPhanKhu) || polyHit.layerName || '',
+            note: [clean(pk.TenPhanKhu), clean(pk.ViTri), archNote].filter(Boolean).join(' · '),
+            polygon: extractRing(polyHit.geometry, false),
+            owner_note: OWNER_PRIVACY_NOTE,
+          });
+        }
+      }
+    } catch { /* fallback */ }
+  }
+
+  // 3) Khánh Hòa — GIS Khánh Hòa ArcGIS Identify
+  if (lat >= 11.7 && lat <= 12.95 && lng >= 108.65 && lng <= 109.5) {
+    const ext = `${lng - 0.01},${lat - 0.01},${lng + 0.01},${lat + 0.01}`;
+    for (const svc of ['Portal/QHSDDNhaTrang', 'Portal/KhanhHoa_SDD']) {
+      const u = `https://gis.khanhhoa.gov.vn/arcgis/rest/services/${svc}/MapServer/identify?geometry=${lng},${lat}&geometryType=esriGeometryPoint&sr=4326&layers=all&tolerance=4&mapExtent=${ext}&imageDisplay=400,400,96&returnGeometry=true&f=json`;
+      try {
+        const r = await fetchWithTimeout(u, 6000);
+        if (!r.ok) continue;
+        const j = (await r.json()) as { results?: { layerName?: string; value?: string; attributes?: Record<string, string>; geometry?: { rings?: unknown } }[] };
+        const h = j.results?.[0];
+        if (h) {
+          const a = h.attributes || {};
+          const areaRaw = Number(a.DienTich || a.DIENTICH || a.SHAPE_Area || 0);
+          return json({
+            ok: true,
+            available: true,
+            source: 'Cổng GIS tỉnh Khánh Hòa (gis.khanhhoa.gov.vn)',
+            source_url: 'https://gis.khanhhoa.gov.vn',
+            code: a.MaLoaiDat || a.MALOAIDAT || a.KyHieu || a.KYHIEU || '',
+            land_name: a.TenLoaiDat || a.TENLOAIDAT || a.MoTa || h.value || h.layerName || '',
+            area_m2: areaRaw > 0 ? Math.round(areaRaw * 10) / 10 : null,
+            sheet_no: a.SoTo || a.SOTO || '',
+            parcel_no: a.SoThua || a.SOTHUA || '',
+            decision: h.layerName || 'Quy hoạch SDĐ Khánh Hòa',
+            note: a.GhiChu || a.GHICHU || '',
+            polygon: extractRing(h.geometry, false),
+            owner_note: OWNER_PRIVACY_NOTE,
+          });
+        }
+      } catch { /* next */ }
+    }
+  }
+
+  // 4) Tây Ninh — Sở TN&MT GeoServer WMS (có cả tờ bản đồ, số thửa địa chính & diện tích pháp lý!)
+  if (lat >= 10.9 && lat <= 11.8 && lng >= 105.8 && lng <= 106.45) {
+    const bbox4326 = `${lng - 0.0005},${lat - 0.0005},${lng + 0.0005},${lat + 0.0005}`;
+    const tnLayers = [
+      'tnh_ilis_portal:tnh_thuadat_tptayninh',
+      'tnh_ilis_portal:tnh_thuadat_txtrangbang',
+      'tnh_ilis_portal:tnh_thuadat_godau',
+      'tnh_ilis_portal:tnh_thuadat_hoathanh',
+    ];
+    const queryTn = async (layer: string) => {
+      const u = `https://quyhoach-gis.tayninh.gov.vn/geoserver/tnh_ilis_portal/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetFeatureInfo&LAYERS=${encodeURIComponent(layer)}&QUERY_LAYERS=${encodeURIComponent(layer)}&INFO_FORMAT=application/json&SRS=EPSG:4326&BBOX=${bbox4326}&WIDTH=101&HEIGHT=101&X=50&Y=50&FEATURE_COUNT=2`;
+      const r = await fetchWithTimeout(u, 6500);
+      if (!r.ok) return null;
+      const txt = await r.text();
+      if (!txt.startsWith('{')) return null;
+      const j = JSON.parse(txt) as { features?: { geometry?: { type?: string; coordinates?: unknown }; properties?: Record<string, unknown> }[] };
+      return j.features?.[0] || null;
+    };
+    const results = await Promise.all(tnLayers.map((l) => queryTn(l).catch(() => null)));
+    const f = results.find(Boolean);
+    if (f?.properties) {
+      const p = f.properties;
+      const areaRaw = Number(p.dientichpl || p.dientich || p.dien_tich || p.shape_area || 0);
+      const code = String(p.loaidat || p.maloaidat || p.kyhieu || '').trim();
+      return json({
+        ok: true,
+        available: true,
+        source: 'Sở TN&MT Tây Ninh (quyhoach-gis.tayninh.gov.vn)',
+        source_url: 'https://quyhoach-gis.tayninh.gov.vn',
+        code,
+        land_name: String(p.tenloaidat || p.mucdich || code || 'Thửa đất địa chính').trim(),
+        area_m2: areaRaw > 0 ? Math.round(areaRaw * 10) / 10 : null,
+        sheet_no: String(p.tobandoso || p.shbando || p.soto || ''),
+        parcel_no: String(p.sothututhua || p.shthua || p.sothua || ''),
+        decision: 'Bản đồ địa chính & QHSDĐ Tây Ninh',
+        note: [p.tendvhc ? String(p.tendvhc) : '', p.tenduong ? String(p.tenduong) : '', p.diachithua ? String(p.diachithua) : ''].filter(Boolean).join(' · '),
+        polygon: extractRing(f.geometry, false),
+        owner_note: OWNER_PRIVACY_NOTE,
+      });
+    }
+  }
+
+  return json({
+    ok: true,
+    available: false,
+    source: '',
+    code: '',
+    land_name: '',
+    area_m2: null,
+    sheet_no: '',
+    parcel_no: '',
+    decision: '',
+    note: 'Tỉnh/khu vực này hiện chỉ cung cấp bản đồ quy hoạch dạng ảnh tile (chưa mở API tra cứu thuộc tính thửa công khai). Hãy bật lớp quy hoạch bên trên để đối chiếu ký hiệu màu trực tiếp trên Google Map.',
+    polygon: null,
+    owner_note: OWNER_PRIVACY_NOTE,
+  });
+}
+
+// ---- Rada tự động mỗi 5 ngày + Lịch sử biến động giá (price_snapshots & radar_runs)
+function calcQuantile(sorted: number[], q: number): number {
+  if (!sorted.length) return 0;
+  const pos = (sorted.length - 1) * q;
+  const b = Math.floor(pos);
+  const r = pos - b;
+  return sorted[b + 1] !== undefined ? sorted[b] + r * (sorted[b + 1] - sorted[b]) : sorted[b];
+}
+
+async function computeAndSaveSnapshots(env: Env): Promise<{ snapshots: number; changes: number; date: string }> {
+  const today = new Date().toISOString().slice(0, 10);
+  const ts = nowPB();
+  const rows = await env.DB.prepare(
+    'SELECT province_new, province, district, land_group, price_per_m2 FROM listings WHERE price_per_m2 >= 20000 AND price_per_m2 <= 3000000000',
+  ).all<{ province_new?: string; province?: string; district?: string; land_group?: string; price_per_m2: number }>();
+
+  const buckets = new Map<string, { province: string; district: string; land_group: string; vals: number[] }>();
+  const pushVal = (province: string, district: string, land_group: string, val: number) => {
+    const k = `${province}|${district}|${land_group}`;
+    let b = buckets.get(k);
+    if (!b) { b = { province, district, land_group, vals: [] }; buckets.set(k, b); }
+    b.vals.push(val);
+  };
+
+  for (const r of rows.results || []) {
+    const prov = (r.province_new || r.province || '').trim();
+    const dist = (r.district || '').trim();
+    const grp = (r.land_group || 'all').trim() || 'all';
+    if (!prov) continue;
+    pushVal(prov, '', 'all', r.price_per_m2);
+    pushVal(prov, '', grp, r.price_per_m2);
+    if (dist) {
+      pushVal(prov, dist, 'all', r.price_per_m2);
+      pushVal(prov, dist, grp, r.price_per_m2);
+    }
+  }
+
+  // Đọc mốc trước gần nhất để đếm số khu vực có biến động giá >= 0.5%
+  const prevRows = await env.DB.prepare(
+    'SELECT province, district, land_group, median_price FROM price_snapshots WHERE snapshot_date < ? ORDER BY snapshot_date DESC LIMIT 3000',
+  ).bind(today).all<{ province: string; district: string; land_group: string; median_price: number }>();
+  const prevMap = new Map<string, number>();
+  for (const pr of prevRows.results || []) {
+    const k = `${pr.province}|${pr.district}|${pr.land_group}`;
+    if (!prevMap.has(k)) prevMap.set(k, pr.median_price);
+  }
+
+  const stmts: D1PreparedStatement[] = [];
+  let changes = 0;
+  for (const b of buckets.values()) {
+    if (b.vals.length < 2) continue;
+    b.vals.sort((a, c) => a - c);
+    const med = Math.round(calcQuantile(b.vals, 0.5));
+    const p25 = Math.round(calcQuantile(b.vals, 0.25));
+    const p75 = Math.round(calcQuantile(b.vals, 0.75));
+    const k = `${b.province}|${b.district}|${b.land_group}`;
+    const prev = prevMap.get(k);
+    if (prev && prev > 0 && Math.abs((med - prev) / prev) >= 0.005) changes += 1;
+    const sid = `${today}_${vnSlug(b.province).slice(0, 18)}_${vnSlug(b.district).slice(0, 16)}_${b.land_group}`;
+    stmts.push(
+      env.DB.prepare(
+        'INSERT OR REPLACE INTO price_snapshots (id, snapshot_date, province, district, ward, land_group, median_price, p25, p75, n_listings, created) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      ).bind(sid, today, b.province, b.district, '', b.land_group, med, p25, p75, b.vals.length, ts),
+    );
+  }
+
+  // Batch tối đa 100 lệnh/lần trên D1
+  for (let i = 0; i < stmts.length; i += 100) {
+    await env.DB.batch(stmts.slice(i, i + 100));
+  }
+  return { snapshots: stmts.length, changes, date: today };
+}
+
+// Danh sách các tỉnh/vùng trọng điểm để Cloudflare Cron 5 ngày quét nhanh gọn không vượt subrequest limit
+const CRON_REGIONS: { id: string; name: string; provNew: string }[] = [
+  { id: '2013', name: 'Đồng Nai', provNew: 'Đồng Nai' },
+  { id: '13000', name: 'Tp Hồ Chí Minh', provNew: 'Hồ Chí Minh' },
+  { id: '12000', name: 'Hà Nội', provNew: 'Hà Nội' },
+  { id: '3017', name: 'Đà Nẵng', provNew: 'Đà Nẵng' },
+  { id: '9057', name: 'Lâm Đồng', provNew: 'Lâm Đồng' },
+  { id: '7042', name: 'Bình Thuận', provNew: 'Lâm Đồng' },
+  { id: '2011', name: 'Bình Dương', provNew: 'Hồ Chí Minh' },
+  { id: '2012', name: 'Bà Rịa - Vũng Tàu', provNew: 'Hồ Chí Minh' },
+  { id: '7046', name: 'Khánh Hòa', provNew: 'Khánh Hòa' },
+  { id: '5027', name: 'Cần Thơ', provNew: 'Cần Thơ' },
+  { id: '4022', name: 'Hải Phòng', provNew: 'Hải Phòng' },
+  { id: '2015', name: 'Tây Ninh', provNew: 'Tây Ninh' },
+  { id: '5033', name: 'Long An', provNew: 'Tây Ninh' },
+  { id: '9055', name: 'Đắk Lắk', provNew: 'Đắk Lắk' },
+  { id: '4024', name: 'Quảng Ninh', provNew: 'Quảng Ninh' },
+];
+
+async function runRadarSweep(env: Env, triggerType: string) {
+  const runId = newId();
+  const started = nowPB();
+  await env.DB.prepare(
+    'INSERT INTO radar_runs (id, trigger_type, started_at, sources, status, summary) VALUES (?,?,?,?,?,?)',
+  ).bind(runId, triggerType, started, 'nhatot.com', 'running', 'Đang quét tin mới nhất...').run();
+
+  let inserted = 0;
+  const ts = nowPB();
+  try {
+    // Quét 2 lượt (đất ở + đất nông nghiệp/CLN) cho các tỉnh trọng điểm
+    const existingRes = await env.DB.prepare('SELECT url FROM listings').all<{ url: string }>();
+    const haveUrls = new Set((existingRes.results || []).map((r) => r.url));
+    const inserts: D1PreparedStatement[] = [];
+
+    for (const reg of CRON_REGIONS) {
+      for (const lt of ['1', '4']) {
+        try {
+          const r = await fetch(`https://gateway.chotot.com/v1/public/ad-listing?cg=1040&st=s,k&region_v2=${reg.id}&land_type=${lt}&limit=20`, {
+            headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' },
+          });
+          if (!r.ok) continue;
+          const j = (await r.json()) as { ads?: { list_id?: number; subject?: string; body?: string; price?: number; size?: number; size_unit?: number; price_million_per_m2?: number; land_type?: number; area_name?: string; region_name?: string; ward_name?: string; street_name?: string; date?: string; image?: string; latitude?: number; longitude?: number }[] };
+          for (const ad of j.ads || []) {
+            if (!ad.list_id) continue;
+            const aSlug = vnSlug(ad.area_name || '');
+            const rSlug = vnSlug(ad.region_name || reg.name);
+            const link = aSlug && rSlug ? `https://www.nhatot.com/mua-ban-dat-${aSlug}-${rSlug}/${ad.list_id}.htm` : `https://www.nhatot.com/${ad.list_id}.htm`;
+            if (haveUrls.has(link)) continue;
+            const rawSize = Number(ad.size || 0);
+            const areaM2 = ad.size_unit === 2 ? rawSize * 10000 : rawSize;
+            const priceVnd = Number(ad.price || 0);
+            let ppm2 = areaM2 > 0 && priceVnd > 0 ? Math.round(priceVnd / areaM2) : 0;
+            if (!ppm2 && ad.price_million_per_m2) ppm2 = Math.round(Number(ad.price_million_per_m2) * 1_000_000);
+            if (areaM2 < 10 || areaM2 > 2_000_000 || ppm2 < 20_000 || ppm2 > 3_000_000_000) continue;
+            haveUrls.add(link);
+            const cls = classifyChototLand(ad.subject || '', ad.body || '', ad.land_type, ad.ward_name);
+            inserts.push(
+              env.DB.prepare(
+                'INSERT OR IGNORE INTO listings (id,source,url,title,addr,district,province,province_new,ward,land_type,land_group,area_m2,price_vnd,price_per_m2,price_kind,posted_text,image,kind,collected_at,lat,lng,created,updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+              ).bind(
+                newId(), 'nhatot.com', link, ad.subject || '',
+                [ad.street_name, ad.ward_name, ad.area_name, ad.region_name].filter(Boolean).join(', '),
+                ad.area_name || '', ad.region_name || reg.name, reg.provNew, ad.ward_name || '',
+                cls.code, cls.group, Math.round(areaM2 * 10) / 10, priceVnd, ppm2, 'total',
+                ad.date || '', ad.image || '', 'dat', ts.slice(0, 10),
+                typeof ad.latitude === 'number' ? ad.latitude : null,
+                typeof ad.longitude === 'number' ? ad.longitude : null, ts, ts,
+              ),
+            );
+          }
+        } catch { /* bỏ qua vùng lỗi tạm thời */ }
+      }
+    }
+
+    for (let i = 0; i < inserts.length; i += 80) {
+      await env.DB.batch(inserts.slice(i, i + 80));
+    }
+    inserted = inserts.length;
+
+    const snap = await computeAndSaveSnapshots(env);
+    const totalRow = await env.DB.prepare('SELECT COUNT(*) AS n FROM listings').first<{ n: number }>();
+    const totalListings = totalRow?.n ?? 0;
+    const summary = `Quét ${CRON_REGIONS.length} tỉnh trọng điểm: +${inserted} tin mới (tổng ${totalListings}), lưu ${snap.snapshots} mốc giá (${snap.changes} khu vực biến động ≥0.5%).`;
+    await env.DB.prepare(
+      'UPDATE radar_runs SET finished_at=?, new_listings=?, total_listings=?, snapshots_written=?, changes_detected=?, status=?, summary=? WHERE id=?',
+    ).bind(nowPB(), inserted, totalListings, snap.snapshots, snap.changes, 'ok', summary, runId).run();
+    return { ok: true, id: runId, new_listings: inserted, total_listings: totalListings, ...snap, summary };
+  } catch (e) {
+    const msg = (e as Error).message || 'Lỗi không rõ';
+    await env.DB.prepare('UPDATE radar_runs SET finished_at=?, status=?, summary=? WHERE id=?')
+      .bind(nowPB(), 'error', msg.slice(0, 400), runId).run();
+    return { ok: false, error: msg };
+  }
+}
+
+async function priceTrendApi(env: Env, url: URL): Promise<Response> {
+  const province = (url.searchParams.get('province') || '').trim();
+  const district = (url.searchParams.get('district') || '').trim();
+  const landGroup = (url.searchParams.get('land_group') || 'all').trim() || 'all';
+  if (!province) return json({ ok: false, history: [] });
+
+  const provNorm = vnNorm(province);
+  const distNorm = vnNorm(district);
+  const res = await env.DB.prepare(
+    'SELECT snapshot_date, province, district, land_group, median_price, p25, p75, n_listings FROM price_snapshots WHERE land_group = ? ORDER BY snapshot_date DESC LIMIT 500',
+  ).bind(landGroup).all<{ snapshot_date: string; province: string; district: string; land_group: string; median_price: number; p25: number; p75: number; n_listings: number }>();
+
+  const all = res.results || [];
+  let matched = distNorm
+    ? all.filter((r) => vnNorm(r.province) === provNorm && vnNorm(r.district) === distNorm)
+    : [];
+  let scope = district;
+  if (!matched.length) {
+    matched = all.filter((r) => vnNorm(r.province) === provNorm && !r.district);
+    scope = province;
+  }
+  const current = matched[0] || null;
+  const previous = matched[1] || null;
+  const deltaVnd = current && previous ? Math.round(current.median_price - previous.median_price) : null;
+  const deltaPct = current && previous && previous.median_price > 0
+    ? Number((((current.median_price - previous.median_price) / previous.median_price) * 100).toFixed(2))
+    : null;
+
+  return json({
+    ok: true,
+    scope,
+    land_group: landGroup,
+    current,
+    previous,
+    delta_vnd: deltaVnd,
+    delta_pct: deltaPct,
+    history: matched.slice(0, 12).reverse(),
+  });
+}
+
+async function radarStatusApi(env: Env): Promise<Response> {
+  const runs = await env.DB.prepare('SELECT * FROM radar_runs ORDER BY started_at DESC LIMIT 10').all();
+  const snapCount = await env.DB.prepare('SELECT COUNT(*) AS n, MAX(snapshot_date) AS latest FROM price_snapshots').first<{ n: number; latest: string | null }>();
+  return json({
+    ok: true,
+    schedule: 'Mỗi 5 ngày lúc 09:00 sáng VN (Cron: 0 2 */5 * *)',
+    snapshots_total: snapCount?.n ?? 0,
+    latest_snapshot_date: snapCount?.latest ?? null,
+    runs: runs.results || [],
+  });
+}
+
 async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   const path = url.pathname.replace(/\/+$/, '');
   const m = req.method.toUpperCase();
@@ -858,6 +1316,18 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === '/api/tile-proxy' && m === 'GET') return tileProxy(url);
   if (path === '/api/reverse-geocode' && m === 'GET') return reverseGeocodeApi(url);
   if (path === '/api/geocode' && m === 'GET') return geocodeApi(url);
+  if (path === '/api/parcel-info' && m === 'GET') return parcelInfoApi(url);
+  if (path === '/api/price-trend' && m === 'GET') return priceTrendApi(env, url);
+  if (path === '/api/radar/status' && m === 'GET') return radarStatusApi(env);
+  if ((path === '/api/radar/run' || path === '/api/radar/snapshot') && m === 'POST') {
+    const u = await authUser(req, env);
+    if (!isAdmin(u, env)) return err(u ? 403 : 401, 'Chỉ Super Admin mới chạy được Rada.');
+    if (path === '/api/radar/snapshot') {
+      const snap = await computeAndSaveSnapshots(env);
+      return json({ ok: true, ...snap });
+    }
+    return json(await runRadarSweep(env, 'manual'));
+  }
   if (path === '/api/auth/register' && m === 'POST') return registerUser(env, req);
   if (path === '/api/auth/google/config' && m === 'GET') {
     return json({ enabled: Boolean((env.GOOGLE_CLIENT_ID || '').trim()), clientId: (env.GOOGLE_CLIENT_ID || '').trim() });
@@ -904,5 +1374,8 @@ export default {
       }
     }
     return env.ASSETS.fetch(req);
+  },
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(runRadarSweep(env, 'cron-5d'));
   },
 } satisfies ExportedHandler<Env>;

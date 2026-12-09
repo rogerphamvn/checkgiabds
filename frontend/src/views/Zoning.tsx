@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Layers, Plus, Trash2, Eye, EyeOff, MapPin, RefreshCw, ExternalLink } from 'lucide-react';
 import MapPanel, { type OverlayState } from '../components/MapPanel';
 import ZoningLegend from '../components/ZoningLegend';
+import { fetchParcelInfo, type ParcelInfo } from '../lib/market';
 import {
   BASEMAPS,
   GROUP_LABEL,
@@ -43,6 +44,8 @@ export default function Zoning() {
   const [provFilter, setProvFilter] = useState('');
   const [groupFilter, setGroupFilter] = useState<'' | ZoneGroup>('');
   const [layerQuery, setLayerQuery] = useState('');
+  const [parcel, setParcel] = useState<ParcelInfo | null>(null);
+  const [parcelBusy, setParcelBusy] = useState(false);
 
   const [form, setForm] = useState({
     name: '',
@@ -184,6 +187,7 @@ export default function Zoning() {
           <MapPanel
             center={center}
             marker={marker}
+            polygon={parcel?.polygon || null}
             zoom={zoom}
             base={base}
             overlays={overlays}
@@ -191,7 +195,10 @@ export default function Zoning() {
             onPick={(p) => {
               setMarker(p);
               setCenter(p);
-              setZoom(14);
+              setZoom(Math.max(zoom, 15));
+              setParcel(null);
+              setParcelBusy(true);
+              fetchParcelInfo(p.lat, p.lng).then(setParcel).finally(() => setParcelBusy(false));
             }}
           />
           <div className="flex flex-wrap items-center gap-2 mt-2 px-1">
@@ -223,6 +230,34 @@ export default function Zoning() {
         </div>
 
         <div className="space-y-3">
+          {(parcelBusy || parcel) && (
+            <div className="panel p-3.5">
+              <div className="flex items-center gap-2 mb-1.5">
+                <MapPin className="w-4 h-4 text-gold-400" />
+                <div className="label-xs">Thông tin thửa / ô quy hoạch</div>
+                {parcel?.available && parcel.code && <span className="chip chip-gold ml-auto font-mono">{parcel.code}</span>}
+              </div>
+              {parcelBusy ? (
+                <div className="text-mist-400" style={{ fontSize: 'var(--fs-micro)' }}>Đang tra cổng GIS nhà nước…</div>
+              ) : parcel?.available ? (
+                <div className="space-y-1.5" style={{ fontSize: 'var(--fs-micro)' }}>
+                  <div className="text-mist-100 font-semibold">{parcel.land_name || parcel.code}</div>
+                  {parcel.area_m2 && <div className="text-mist-200">Diện tích lô/thửa: <span className="num text-gold-400">{parcel.area_m2.toLocaleString('vi-VN')} m²</span></div>}
+                  {(parcel.sheet_no || parcel.parcel_no) && <div className="text-mist-200">Tờ {parcel.sheet_no || '—'} · Thửa {parcel.parcel_no || '—'}</div>}
+                  {parcel.decision && <div className="text-mist-300">{parcel.decision}</div>}
+                  {parcel.note && <div className="text-mist-400">{parcel.note}</div>}
+                  <div className="text-jade-400">Nguồn: {parcel.source}</div>
+                  <div className="text-mist-500">{parcel.owner_note}</div>
+                </div>
+              ) : parcel ? (
+                <div className="space-y-1 text-mist-400" style={{ fontSize: 'var(--fs-micro)' }}>
+                  <div>{parcel.note}</div>
+                  <div className="text-mist-500">{parcel.owner_note}</div>
+                </div>
+              ) : null}
+            </div>
+          )}
+
           <div className="panel p-3.5">
             <div className="flex items-center gap-2 mb-2">
               <Layers className="w-4 h-4 text-gold-400" />

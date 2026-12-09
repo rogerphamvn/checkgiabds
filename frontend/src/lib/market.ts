@@ -142,6 +142,109 @@ export async function liveSearchMarket(params: {
   }
 }
 
+export type ParcelInfo = {
+  ok: boolean;
+  available: boolean;
+  source: string;
+  source_url?: string;
+  code: string;
+  land_name: string;
+  area_m2: number | null;
+  sheet_no: string;
+  parcel_no: string;
+  decision: string;
+  note: string;
+  color?: string;
+  polygon: { lat: number; lng: number }[] | null;
+  owner_note: string;
+};
+
+/** Tra cứu thông tin thửa / ô quy hoạch từ cổng GIS .gov.vn công khai tại toạ độ người dùng bấm */
+export async function fetchParcelInfo(lat: number, lng: number): Promise<ParcelInfo | null> {
+  try {
+    const res = await fetch(`/api/parcel-info?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`);
+    if (!res.ok) return null;
+    return (await res.json()) as ParcelInfo;
+  } catch {
+    return null;
+  }
+}
+
+export type PriceSnapshot = {
+  snapshot_date: string;
+  province: string;
+  district: string;
+  land_group: string;
+  median_price: number;
+  p25: number;
+  p75: number;
+  n_listings: number;
+};
+
+export type PriceTrend = {
+  ok: boolean;
+  scope: string;
+  land_group: string;
+  current: PriceSnapshot | null;
+  previous: PriceSnapshot | null;
+  delta_vnd: number | null;
+  delta_pct: number | null;
+  history: PriceSnapshot[];
+};
+
+export async function fetchPriceTrend(province?: string, district?: string, landGroup = 'all'): Promise<PriceTrend | null> {
+  if (!province) return null;
+  const qs = new URLSearchParams({ province, land_group: landGroup });
+  if (district) qs.set('district', district);
+  try {
+    const res = await fetch(`/api/price-trend?${qs.toString()}`);
+    if (!res.ok) return null;
+    return (await res.json()) as PriceTrend;
+  } catch {
+    return null;
+  }
+}
+
+export type RadarRun = {
+  id: string;
+  trigger_type: string;
+  started_at: string;
+  finished_at?: string;
+  sources?: string;
+  new_listings?: number;
+  total_listings?: number;
+  snapshots_written?: number;
+  changes_detected?: number;
+  status: string;
+  summary?: string;
+};
+
+export type RadarStatus = {
+  ok: boolean;
+  schedule: string;
+  snapshots_total: number;
+  latest_snapshot_date: string | null;
+  runs: RadarRun[];
+};
+
+export async function fetchRadarStatus(): Promise<RadarStatus | null> {
+  try {
+    const res = await fetch('/api/radar/status');
+    if (!res.ok) return null;
+    return (await res.json()) as RadarStatus;
+  } catch {
+    return null;
+  }
+}
+
+export async function triggerRadarRun(token: string): Promise<{ ok: boolean; summary?: string; error?: string }> {
+  const res = await fetch('/api/radar/run', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: token },
+  });
+  return (await res.json()) as { ok: boolean; summary?: string; error?: string };
+}
+
 const norm = (s?: string) => (s || '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 /** Tim ban ghi xa/phuong gan nhat trong du lieu thi truong. */

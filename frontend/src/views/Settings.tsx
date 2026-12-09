@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, RefreshCw, Info, Database, MapPin, Layers } from 'lucide-react';
+import { Download, RefreshCw, Info, Database, MapPin, Layers, Radio } from 'lucide-react';
 import { Panel, SectionTitle, Stat } from '../components/Panel';
 import { useStore } from '../lib/store';
 import { useAdmin } from '../lib/auth';
 import { apiChangePassword } from '../lib/session';
 import { loadAppConfig, type AppConfig } from '../lib/api';
+import { fetchRadarStatus, triggerRadarRun, type RadarStatus } from '../lib/market';
 
 export default function Settings() {
   const { listings, landPrices, reload, loading, error } = useStore();
@@ -16,10 +17,30 @@ export default function Settings() {
   const [pwMsg, setPwMsg] = useState('');
   const [pwOk, setPwOk] = useState(false);
   const [cfg, setCfg] = useState<AppConfig | null>(null);
+  const [radar, setRadar] = useState<RadarStatus | null>(null);
+  const [radarBusy, setRadarBusy] = useState(false);
+  const [radarMsg, setRadarMsg] = useState('');
 
   useEffect(() => {
     loadAppConfig().then(setCfg).catch(() => setCfg({}));
+    fetchRadarStatus().then(setRadar).catch(() => setRadar(null));
   }, []);
+
+  async function runRadarNow() {
+    if (!admin?.token || radarBusy) return;
+    setRadarBusy(true);
+    setRadarMsg('');
+    try {
+      const res = await triggerRadarRun(admin.token);
+      setRadarMsg(res.ok ? (res.summary || 'Đã chạy Rada cập nhật xong.') : (res.error || 'Lỗi khi chạy Rada.'));
+      await fetchRadarStatus().then(setRadar);
+      await reload();
+    } catch (e) {
+      setRadarMsg(e instanceof Error ? e.message : 'Lỗi kết nối.');
+    } finally {
+      setRadarBusy(false);
+    }
+  }
 
   async function changePw(e: React.FormEvent) {
     e.preventDefault();
@@ -67,6 +88,38 @@ export default function Settings() {
         <div className="mt-3 flex flex-wrap gap-2">
           <button className="btn" onClick={exportAll}><Download className="w-4 h-4" /> Xuất JSON toàn bộ</button>
         </div>
+      </Panel>
+
+      <Panel>
+        <SectionTitle
+          kicker="Rada tự động mỗi 5 ngày · Cloudflare Cron"
+          title="Dò giá đất & cập nhật biến động tự động"
+          right={
+            <button type="button" className="btn btn-gold" onClick={runRadarNow} disabled={radarBusy}>
+              <Radio className={`w-4 h-4 ${radarBusy ? 'animate-spin' : ''}`} />
+              {radarBusy ? 'Đang quét Rada…' : 'Chạy Rada ngay'}
+            </button>
+          }
+        />
+        <div className="grid gap-2 sm:grid-cols-3 mb-3">
+          <Stat label="Lịch chạy tự động" value="Mỗi 5 ngày" sub="09:00 sáng VN (Cron 0 2 */5 * *)" tone="gold" />
+          <Stat label="Mốc lịch sử giá" value={radar?.snapshots_total ?? 0} sub={radar?.latest_snapshot_date ? `Mốc gần nhất: ${radar.latest_snapshot_date}` : 'Chưa có mốc'} tone="jade" />
+          <Stat label="Số lần Rada đã chạy" value={radar?.runs?.length ?? 0} sub="Cloudflare Cron + Thủ công" />
+        </div>
+        {radarMsg && <div className="panel-flat p-3 mb-3 text-jade-400" style={{ fontSize: 'var(--fs-small)' }}>{radarMsg}</div>}
+        {(radar?.runs?.length ?? 0) > 0 && (
+          <div className="space-y-1.5">
+            {radar!.runs.slice(0, 5).map((r) => (
+              <div key={r.id} className="panel-flat px-3 py-2 flex flex-wrap items-center justify-between gap-2" style={{ fontSize: 'var(--fs-micro)' }}>
+                <div>
+                  <span className={`chip mr-2 ${r.status === 'ok' ? 'chip-jade' : 'chip-clay'}`}>{r.trigger_type}</span>
+                  <span className="text-mist-200">{r.summary || r.status}</span>
+                </div>
+                <span className="num text-mist-400">{r.started_at?.slice(0, 16)}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </Panel>
 
       <div className="grid gap-4 md:grid-cols-2">

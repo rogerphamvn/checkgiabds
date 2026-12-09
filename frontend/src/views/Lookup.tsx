@@ -23,7 +23,7 @@ import {
   type LandPrice,
   type Listing,
 } from '../lib/stats';
-import { provinceFor, findWard, findDistrict, toListing, liveSearchMarket, type ProvData } from '../lib/market';
+import { provinceFor, findWard, findDistrict, toListing, liveSearchMarket, fetchParcelInfo, fetchPriceTrend, type ProvData, type ParcelInfo, type PriceTrend } from '../lib/market';
 import { BASEMAPS, GROUP_LABEL, loadCustom, loadRegistry, type BaseKey, type ZoneLayer } from '../lib/mapLayers';
 
 const EXAMPLES = [
@@ -106,6 +106,11 @@ export default function Lookup() {
   const [liveBusy, setLiveBusy] = useState(false);
   const [liveMeta, setLiveMeta] = useState<{ source: string; scope: string; count: number } | null>(null);
 
+  // Thông tin thửa / ô quy hoạch tại điểm bấm (từ cổng GIS .gov.vn) + Biến động giá 5 ngày
+  const [parcel, setParcel] = useState<ParcelInfo | null>(null);
+  const [parcelBusy, setParcelBusy] = useState(false);
+  const [trend, setTrend] = useState<PriceTrend | null>(null);
+
   // Nền Google Map thật (mặc định Đường phố sắc nét như Google Maps) + lớp quy hoạch bật/tắt ngay trên tab Tra cứu
   const [baseMap, setBaseMap] = useState<BaseKey>('google-roadmap');
   const [zoneLayers, setZoneLayers] = useState<ZoneLayer[]>([]);
@@ -172,6 +177,12 @@ export default function Lookup() {
     setDistrictPick('');
     setLiveRows([]);
     setLiveMeta(null);
+    setParcel(null);
+    setTrend(null);
+    setParcelBusy(true);
+    fetchParcelInfo(p.lat, p.lng)
+      .then((info) => setParcel(info))
+      .finally(() => setParcelBusy(false));
     try {
       const geo = await reverseGeocode(p);
       setPlace(geo);
@@ -302,6 +313,16 @@ export default function Lookup() {
   }, [mkt, liveRows, resolved, place]);
 
   const effectiveDistrict = districtPick || autoDistrict;
+
+  // Tra cứu lịch sử biến động giá (từ Rada 5 ngày) theo tỉnh/huyện & nhóm đất
+  useEffect(() => {
+    const prov = resolved?.provinceNew || resolved?.provinceOld || '';
+    if (!prov) { setTrend(null); return; }
+    const grp = landBucket === 'o' ? 'o' : landBucket === 'cln' || landBucket === 'nn_other' ? 'nn' : landBucket === 'pnn' ? 'pnn' : 'all';
+    let alive = true;
+    fetchPriceTrend(prov, effectiveDistrict, grp).then((t) => { if (alive) setTrend(t); });
+    return () => { alive = false; };
+  }, [resolved?.provinceNew, resolved?.provinceOld, effectiveDistrict, landBucket]);
 
   // Gộp kho tỉnh v2 + kết quả live search + D1 (khử trùng URL, tính khoảng cách GPS tới điểm ghim)
   const combinedPool = useMemo(() => {
@@ -586,6 +607,7 @@ export default function Lookup() {
           <MapPanel
             center={point || { lat: 16.05, lng: 107.0 }}
             marker={point}
+            polygon={parcel?.polygon || null}
             radiusKm={radius}
             height="min(54vh, 480px)"
             zoom={point ? 14 : 5}
@@ -741,6 +763,61 @@ export default function Lookup() {
             </div>
           </Panel>
 
+          {/* Thông tin thửa / ô quy hoạch tại điểm bấm (từ cổng GIS .gov.vn công khai) */}
+          {point && (parcelBusy || parcel) && (
+            <Panel>
+              <SectionTitle
+                kicker="Thông tin thửa / ô quy hoạch tại điểm bấm"
+                title={
+                  parcelBusy
+                    ? 'Đang tra cổng GIS nhà nước…'
+                    : parcel?.available
+                      ? [parcel.code, parcel.land_name].filter(Boolean).join(' · ') || 'Ô quy hoạch xác định'
+                      : 'Khu vực chỉ có bản đồ tile (chưa mở API thuộc tính thửa)'
+                }
+                right={
+                  parcel?.available && parcel.code ? (
+                    <span className="chip chip-gold font-mono">{parcel.code}</span>
+                  ) : parcelBusy ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-gold-400" />
+                  ) : undefined
+                }
+              />
+              {parcel?.available ? (
+                <div className="space-y-2" style={{ fontSize: 'var(--fs-micro)' }}>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <div className="panel-flat p-2">
+                      <div className="label-xs">Diện tích lô/thửa</div>
+                      <div className="num text-mist-100 font-semibold mt-0.5">
+                        {parcel.area_m2 ? `${parcel.area_m2.toLocaleString('vi-VN')} m²` : '—'}
+                      </div>
+                    </div>
+                    <div className="panel-flat p-2">
+                      <div className="label-xs">Số tờ / Số thửa</div>
+                      <div className="num text-mist-100 mt-0.5">
+                        {parcel.sheet_no || parcel.parcel_no ? `Tờ ${parcel.sheet_no || '—'} · Thửa ${parcel.parcel_no || '—'}` : 'chưa mở công khai'}
+                      </div>
+                    </div>
+                    <div className="panel-flat p-2 col-span-2 sm:col-span-1">
+                      <div className="label-xs">Đồ án / QĐ</div>
+                      <div className="text-mist-100 truncate mt-0.5" title={parcel.decision}>{parcel.decision || '—'}</div>
+                    </div>
+                  </div>
+                  {parcel.note && <div className="text-mist-300">Ghi chú QH: {parcel.note}</div>}
+                  <div className="text-mist-400">
+                    Nguồn chính thức: <span className="text-jade-400">{parcel.source}</span>
+                  </div>
+                  <div className="text-mist-500 leading-relaxed">{parcel.owner_note}</div>
+                </div>
+              ) : !parcelBusy && parcel ? (
+                <div className="space-y-1.5 text-mist-400" style={{ fontSize: 'var(--fs-micro)' }}>
+                  <div>{parcel.note}</div>
+                  <div className="text-mist-500">{parcel.owner_note}</div>
+                </div>
+              ) : null}
+            </Panel>
+          )}
+
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             <Stat
               label="Trung vị đ/m²"
@@ -784,11 +861,23 @@ export default function Lookup() {
             kicker="Phân tách theo loại đất"
             title={`Chọn loại đất để đối chiếu tại ${areaScope.scope || wardLabel}`}
             right={
-              areaScope.wardCount > 0 || areaScope.nearbyCount > 0 ? (
-                <span className="chip chip-jade">
-                  {areaScope.wardCount} tin trong xã/phường · {areaScope.nearbyCount} tin lân cận
-                </span>
-              ) : undefined
+              <div className="flex flex-wrap items-center gap-1.5">
+                {trend?.current && (
+                  <span
+                    className={`chip ${trend.delta_pct !== null && trend.delta_pct > 0 ? 'chip-clay' : trend.delta_pct !== null && trend.delta_pct < 0 ? 'chip-jade' : 'chip-gold'}`}
+                    title={`Rada 5 ngày · cập nhật ${trend.current.snapshot_date}`}
+                  >
+                    {trend.delta_pct !== null
+                      ? `Biến động: ${trend.delta_pct > 0 ? '+' : ''}${trend.delta_pct.toFixed(1).replace('.', ',')}%`
+                      : `Rada mốc ${trend.current.snapshot_date}`}
+                  </span>
+                )}
+                {(areaScope.wardCount > 0 || areaScope.nearbyCount > 0) && (
+                  <span className="chip chip-jade">
+                    {areaScope.wardCount} tin trong xã/phường · {areaScope.nearbyCount} tin lân cận
+                  </span>
+                )}
+              </div>
             }
           />
           {areaScope.level === 'tinh' && (
