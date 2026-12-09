@@ -15,7 +15,7 @@
     {
       "binding": "DB",
       "database_name": "checkgiabds",
-      "database_id": "REPLACE_WITH_D1_ID",
+      "database_id": "8e1e6c35-f540-4564-9ecb-e970e6f7859f",
       "migrations_dir": "migrations"
     }
   ],
