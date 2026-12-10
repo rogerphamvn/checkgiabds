@@ -17,12 +17,13 @@ declare global {
   }
 }
 
-export function AuthModal() {
+export function AuthModal({ onOpenLegal }: { onOpenLegal?: (t: 'privacy' | 'terms' | 'disclaimer') => void } = {}) {
   const { authModalOpen, authModalMode, closeAuthModal, login, register, loginWithGoogle } = useAdmin();
   const [mode, setMode] = useState<'login' | 'register'>(authModalMode);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [agreed, setAgreed] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [googleCfg, setGoogleCfg] = useState<{ enabled: boolean; clientId: string }>({ enabled: false, clientId: '' });
@@ -30,6 +31,7 @@ export function AuthModal() {
 
   useEffect(() => {
     setMode(authModalMode);
+    setAgreed(false);
     setErr('');
   }, [authModalMode, authModalOpen]);
 
@@ -94,6 +96,10 @@ export function AuthModal() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
+    if (mode === 'register' && !agreed) {
+      setErr('Vui lòng đánh dấu đồng ý với Điều khoản sử dụng & Chính sách bảo vệ dữ liệu cá nhân (Luật 91/2025/QH15).');
+      return;
+    }
     setErr('');
     setBusy(true);
     try {
@@ -218,6 +224,36 @@ export function AuthModal() {
               required
             />
           </div>
+
+          {mode === 'register' && (
+            <label className="flex items-start gap-2.5 text-mist-300 cursor-pointer select-none pt-1" style={{ fontSize: '12px' }}>
+              <input
+                type="checkbox"
+                checked={agreed}
+                onChange={(e) => setAgreed(e.target.checked)}
+                className="mt-0.5 accent-gold-500 shrink-0"
+              />
+              <span>
+                Tôi đã đọc và đồng ý với{' '}
+                <button
+                  type="button"
+                  onClick={() => onOpenLegal?.('terms')}
+                  className="text-gold-400 underline underline-offset-2"
+                >
+                  Điều khoản sử dụng
+                </button>{' '}
+                và{' '}
+                <button
+                  type="button"
+                  onClick={() => onOpenLegal?.('privacy')}
+                  className="text-gold-400 underline underline-offset-2"
+                >
+                  Chính sách bảo vệ dữ liệu cá nhân
+                </button>{' '}
+                (Luật 91/2025/QH15).
+              </span>
+            </label>
+          )}
 
           {err && <Banner tone="warn">{err}</Banner>}
 

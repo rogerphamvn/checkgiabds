@@ -9,6 +9,7 @@ import PriceHistoryChart from '../components/PriceHistoryChart';
 import MarketPulseDashboard from '../components/MarketPulseDashboard';
 import { useStore } from '../lib/store';
 import { useAdmin } from '../lib/auth';
+import { useQuota } from '../lib/quota';
 import { trackEvent } from '../lib/tracker';
 import { parseCoordInput, isShortMapsLink, latLngToVn2000, roundCoord, haversine, MERIDIANS, type LatLng } from '../lib/geo';
 import { geocodeAddress, reverseGeocode, expandShortLink, type GeoPlace } from '../lib/geocode';
@@ -94,6 +95,7 @@ function matchLandPrice(
 export default function Lookup() {
   const { listings, landPrices, newProvinceOfOld } = useStore();
   const { user, isSuperAdmin } = useAdmin();
+  const { consume } = useQuota();
   const [input, setInput] = useState('');
   const [lon0, setLon0] = useState(105);
   const [point, setPoint] = useState<LatLng | null>(null);
@@ -177,6 +179,9 @@ export default function Lookup() {
   }, [zoneLayers, resolved]);
 
   const resolvePoint = useCallback(async (p: LatLng, sourceNote?: string, addressHint?: string) => {
+    const dedup = `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`;
+    const ok = await consume('valuation', dedup);
+    if (!ok) return;
     setPoint(p);
     setNote(sourceNote || null);
     setBusy(true);

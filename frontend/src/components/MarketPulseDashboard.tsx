@@ -3,6 +3,7 @@ import { ArrowDownRight, ArrowUpRight, BarChart3, MapPin, X } from 'lucide-react
 import { fetchMarketHeatmap, fmtDeltaPct, fmtTrM2, type MarketHeatmapData } from '../lib/analytics';
 import { trackEvent } from '../lib/tracker';
 import { useAdmin } from '../lib/auth';
+import { useQuota } from '../lib/quota';
 import MarketHeatmap from './MarketHeatmap';
 import ProvinceTrendTable from './ProvinceTrendTable';
 import PriceHistoryChart from './PriceHistoryChart';
@@ -16,6 +17,7 @@ type Props = {
 
 export default function MarketPulseDashboard({ defaultProvince = '', onExploreProvince }: Props) {
   const { user, isSuperAdmin } = useAdmin();
+  const { consume } = useQuota();
   const [landGroup, setLandGroup] = useState('all');
   const [windowKey, setWindowKey] = useState<'7d' | '14d' | '30d'>('14d');
   const [data, setData] = useState<MarketHeatmapData | null>(null);
@@ -44,7 +46,9 @@ export default function MarketPulseDashboard({ defaultProvince = '', onExplorePr
     [data, selectedProvince],
   );
 
-  const handleSelect = (provName: string, distName = '') => {
+  const handleSelect = async (provName: string, distName = '') => {
+    const ok = await consume('market_drilldown', distName ? `${provName}|${distName}` : provName);
+    if (!ok) return;
     setSelectedProvince(provName);
     setSelectedDistrict(distName);
     trackEvent('heatmap_click', {

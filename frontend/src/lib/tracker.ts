@@ -2,6 +2,37 @@
 
 const VID_KEY = 'dgd_vid_v1';
 const SID_KEY = 'dgd_sid_v1';
+export const CONSENT_KEY = 'dgd_consent_v2026';
+
+export type ConsentChoice = {
+  version: string;
+  analytics: boolean;
+  at: string;
+};
+
+export function getSavedConsent(): ConsentChoice | null {
+  try {
+    const raw = localStorage.getItem(CONSENT_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as ConsentChoice;
+  } catch {
+    return null;
+  }
+}
+
+export function setSavedConsent(analytics: boolean): ConsentChoice {
+  const c: ConsentChoice = { version: '2026-01', analytics, at: new Date().toISOString() };
+  try {
+    localStorage.setItem(CONSENT_KEY, JSON.stringify(c));
+  } catch {
+    /* ignore */
+  }
+  return c;
+}
+
+export function getAnonVisitorId(): string {
+  return getVisitorId();
+}
 
 function randId(prefix: string): string {
   try {
@@ -54,6 +85,9 @@ export function trackEvent(
   opts: { tab?: string; target?: string; userRole?: 'guest' | 'user' | 'super_admin' } = {},
 ): void {
   if (typeof window === 'undefined') return;
+  // Tuân thủ Điều 9 Luật 91/2025/QH15: chỉ gửi sự kiện phân tích sau khi người dùng chủ động chấp thuận (hoặc Super Admin đang vận hành)
+  const consent = getSavedConsent();
+  if (opts.userRole !== 'super_admin' && (!consent || !consent.analytics)) return;
   try {
     const payload = JSON.stringify({
       event_type: eventType,

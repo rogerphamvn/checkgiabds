@@ -1,0 +1,173 @@
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { getSession } from './session';
+import { useAdmin } from './auth';
+
+export type QuotaFeature =
+  | 'valuation'
+  | 'parcel_gis'
+  | 'market_drilldown'
+  | 'price_table'
+  | 'video_export'
+  | 'saved_projects';
+
+export type FeatureQuota = {
+  used: number;
+  limit: number; // -1 = unlimited, 0 = locked
+  remaining: number; // -1 = unlimited
+};
+
+export type QuotaState = {
+  enforced: boolean;
+  waitlist_enabled: boolean;
+  plan: 'guest' | 'free' | 'pro' | 'super_admin';
+  date_vn: string;
+  reset_at_vn: string;
+  features: Record<string, FeatureQuota>;
+};
+
+export type SoftWallPayload = {
+  feature: QuotaFeature;
+  action: 'LOGIN_REQUIRED' | 'WAITLIST';
+  plan: 'guest' | 'free' | 'pro' | 'super_admin';
+  used: number;
+  limit: number;
+  reset_at_vn: string;
+  reason?: string;
+};
+
+type QuotaCtx = {
+  quota: QuotaState | null;
+  loading: boolean;
+  wall: SoftWallPayload | null;
+  closeWall: () => void;
+  openWall: (payload: SoftWallPayload) => void;
+  refreshQuota: () => Promise<void>;
+  /** Kiểm tra & tiêu thụ 1 lượt; trả về true nếu được phép, false nếu đụng trần (tự bật Soft Wall) */
+  consume: (feature: QuotaFeature, dedupKey?: string) => Promise<boolean>;
+};
+
+const Ctx = createContext<QuotaCtx>({
+  quota: null,
+  loading: false,
+  wall: null,
+  closeWall: () => {},
+  openWall: () => {},
+  refreshQuota: async () => {},
+  consume: async () => true,
+});
+
+export function QuotaProvider({ children }: { children: ReactNode }) {
+  const { user, ready } = useAdmin();
+  const [quota, setQuota] = useState<QuotaState | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [wall, setWall] = useState<SoftWallPayload | null>(null);
+
+  const refreshQuota = useCallback(async () => {
+    setLoading(true);
+    try {
+      const token = getSession()?.token;
+      const r = await fetch('/api/me/quota', {
+        headers: token ? { Authorization: token } : {},
+      });
+      if (r.ok) {
+        const d = (await r.json()) as QuotaState & { ok?: boolean };
+        if (d.ok) setQuota(d);
+      }
+    } catch {
+      /* bỏ qua lỗi mạng tạm thời */
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    refreshQuota();
+  }, [ready, user?.id, refreshQuota]);
+
+  const consume = useCallback(
+    async (feature: QuotaFeature, dedupKey?: string): Promise<boolean> => {
+      // Super Admin hoặc đang tắt enforcement -> cho qua tức thì
+      if (quota?.plan === 'super_admin' || (quota && !quota.enforced)) return true;
+      try {
+        const token = getSession()?.token;
+        const r = await fetch('/api/quota/consume', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: token } : {}),
+          },
+          body: JSON.stringify({ feature_key: feature, dedup_key: dedupKey || '' }),
+        });
+        const d = (await r.json().catch(() => ({}))) as {
+          ok?: boolean;
+          error?: string;
+          action?: 'LOGIN_REQUIRED' | 'WAITLIST';
+          plan?: QuotaState['plan'];
+          used?: number;
+          limit?: number;
+          remaining?: number;
+          reset_at_vn?: string;
+          reason?: string;
+        };
+
+        if (r.status === 429 || d.error === 'QUOTA_EXCEEDED') {
+          setWall({
+            feature,
+            action: d.action || (user ? 'WAITLIST' : 'LOGIN_REQUIRED'),
+            plan: d.plan || quota?.plan || (user ? 'free' : 'guest'),
+            used: d.used ?? 0,
+            limit: d.limit ?? 0,
+            reset_at_vn: d.reset_at_vn || quota?.reset_at_vn || '',
+            reason: d.reason,
+          });
+          refreshQuota();
+          return false;
+        }
+
+        if (r.ok && d.ok) {
+          setQuota((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  features: {
+                    ...prev.features,
+                    [feature]: {
+                      used: d.used ?? (prev.features[feature]?.used ?? 0),
+                      limit: d.limit ?? (prev.features[feature]?.limit ?? -1),
+                      remaining: d.remaining ?? -1,
+                    },
+                  },
+                }
+              : prev,
+          );
+          return true;
+        }
+        return true;
+      } catch {
+        return true;
+      }
+    },
+    [quota, user, refreshQuota],
+  );
+
+  return (
+    <Ctx.Provider
+      value={{
+        quota,
+        loading,
+        wall,
+        closeWall: () => setWall(null),
+        openWall: setWall,
+        refreshQuota,
+        consume,
+      }}
+    >
+      {children}
+    </Ctx.Provider>
+  );
+}
+
+export function useQuota() {
+  return useContext(Ctx);
+}

@@ -1,12 +1,17 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Compass, Map, Database, Bot, Settings as Cog, LogOut, BarChart3, Layers, Building2, Landmark, ShieldCheck, Sparkles, LogIn, User, Newspaper, Activity, History } from 'lucide-react';
+import { Compass, Map, Database, Bot, Settings as Cog, LogOut, BarChart3, Layers, Building2, Landmark, ShieldCheck, Sparkles, LogIn, User, Newspaper, Activity, History, Zap } from 'lucide-react';
 import { DataProvider, useStore } from './lib/store';
 import { AdminProvider, useAdmin } from './lib/auth';
+import { QuotaProvider, useQuota } from './lib/quota';
 import { AdminGate } from './components/AdminGate';
 import { AuthModal } from './components/AuthModal';
 import SuperAdminLiveChat from './components/SuperAdminLiveChat';
 import ChangelogModal from './components/ChangelogModal';
+import SoftWallModal from './components/SoftWallModal';
+import LegalModal, { type LegalTab } from './components/LegalModal';
+import ConsentBanner from './components/ConsentBanner';
+import LandingShowcase from './components/LandingShowcase';
 import MotionLayer from './components/MotionLayer';
 import { PanelSkeleton } from './components/Panel';
 import Lookup from './views/Lookup';
@@ -52,7 +57,28 @@ function BrandMark({ size = 36 }: { size?: number }) {
 
 function Shell() {
   const { user, isSuperAdmin, ready, openAuthModal, logout } = useAdmin();
+  const { quota } = useQuota();
   const [changelogOpen, setChangelogOpen] = useState(false);
+  const [legalOpen, setLegalOpen] = useState(false);
+  const [legalTab, setLegalTab] = useState<LegalTab>('privacy');
+  const [guestEntered, setGuestEntered] = useState<boolean>(() => {
+    try {
+      const h = typeof window !== 'undefined' ? window.location.hash.replace('#', '') : '';
+      if (h && h !== 'lookup') return true;
+      return sessionStorage.getItem('dgd_guest_entered') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const openLegal = (t: LegalTab = 'privacy') => {
+    setLegalTab(t);
+    setLegalOpen(true);
+  };
+  const enterGuestWorkspace = () => {
+    setGuestEntered(true);
+    try { sessionStorage.setItem('dgd_guest_entered', '1'); } catch { /* ignore */ }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const [tab, setTabState] = useState<Key>(() => {
     const h = (typeof window !== 'undefined' ? window.location.hash.replace('#', '') : '') as Key;
     const ok: Key[] = ['lookup', 'project', 'zoning', 'market', 'atlas', 'news', 'analytics', 'land', 'data', 'agents', 'settings'];
@@ -65,6 +91,10 @@ function Shell() {
       return;
     }
     setTabState(k);
+    if (k !== 'lookup') {
+      setGuestEntered(true);
+      try { sessionStorage.setItem('dgd_guest_entered', '1'); } catch { /* ignore */ }
+    }
     if (typeof window !== 'undefined') {
       window.history.replaceState(null, '', `#${k}`);
       window.scrollTo({ top: 0 });
@@ -247,21 +277,31 @@ function Shell() {
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => {
-              setChangelogOpen(true);
-              trackEvent('changelog_open', { tab, userRole: roleKey });
-            }}
-            className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.07] text-mist-300 transition-[background-color,border-color] duration-150"
-            style={{ fontSize: '11px' }}
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <History className="w-3.5 h-3.5 text-gold-400" aria-hidden />
-              Nhật ký cập nhật
-            </span>
-            <span className="font-mono text-gold-400 font-semibold">v2.5</span>
-          </button>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setChangelogOpen(true);
+                trackEvent('changelog_open', { tab, userRole: roleKey });
+              }}
+              className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.07] text-mist-300 transition-[background-color,border-color] duration-150"
+              style={{ fontSize: '11px' }}
+              title="Nhật ký cập nhật"
+            >
+              <History className="w-3 h-3 text-gold-400" aria-hidden />
+              <span className="font-mono text-gold-400 font-semibold">v2.6</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openLegal('privacy')}
+              className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.07] text-mist-300 transition-[background-color,border-color] duration-150"
+              style={{ fontSize: '11px' }}
+              title="Pháp lý & Bảo mật dữ liệu"
+            >
+              <ShieldCheck className="w-3 h-3 text-jade-400" aria-hidden />
+              Pháp lý
+            </button>
+          </div>
 
           <div className="flex items-center gap-1.5 text-mist-500 px-1" style={{ fontSize: '11px' }}>
             <span className="relative flex h-2 w-2" aria-hidden>
@@ -292,6 +332,25 @@ function Shell() {
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            {quota && quota.enforced && quota.plan !== 'super_admin' && quota.features?.valuation && quota.features.valuation.limit >= 0 && (
+              <button
+                type="button"
+                onClick={() => (!user ? openAuthModal('login') : undefined)}
+                className={`chip hidden sm:inline-flex ${
+                  quota.features.valuation.remaining === 0
+                    ? 'chip-clay'
+                    : quota.features.valuation.remaining <= 1
+                      ? 'chip-gold'
+                      : ''
+                }`}
+                title="Số lượt tra cứu định giá miễn phí còn lại hôm nay (làm mới 00:00 giờ VN)"
+              >
+                <Zap className="w-3 h-3 text-gold-400" aria-hidden />
+                <span className="num">
+                  Còn {quota.features.valuation.remaining}/{quota.features.valuation.limit} lượt
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -301,7 +360,7 @@ function Shell() {
               className="chip hidden sm:inline-flex"
               title="Xem Nhật ký cập nhật hệ thống (Changelog)"
             >
-              <History className="w-3 h-3 text-gold-400" aria-hidden /> v2.5
+              <History className="w-3 h-3 text-gold-400" aria-hidden /> v2.6
             </button>
             <span className="chip chip-jade chip-dot" title="Số tin rao bán thật trong kho">
               <span className="num">{nPosts.toLocaleString('vi-VN')}</span> tin
@@ -337,7 +396,17 @@ function Shell() {
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
           >
             <Suspense fallback={<PanelSkeleton label={`Đang tải ${current.label}…`} />}>
-              {tab === 'lookup' && <Lookup />}
+              {tab === 'lookup' && (!user && ready && !guestEntered ? (
+                <LandingShowcase
+                  totalListings={nPosts}
+                  totalLandPrices={nLandPrices}
+                  onLogin={() => openAuthModal('login')}
+                  onTryGuest={enterGuestWorkspace}
+                  onOpenLegal={openLegal}
+                />
+              ) : (
+                <Lookup />
+              ))}
               {tab === 'project' && <Project />}
               {tab === 'land' && (isSuperAdmin ? <LandResearch /> : <AdminGate what="bảng giá nhà nước" />)}
               {tab === 'zoning' && <Zoning />}
@@ -351,6 +420,28 @@ function Shell() {
             </Suspense>
           </motion.div>
         </AnimatePresence>
+
+        {/* Global Legal & Compliance Footer (Luật 91/2025/QH15 · Luật Giá 16/2023 · Luật Đất đai 31/2024) */}
+        <footer className="mt-8 pt-4 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-mist-500 pb-4" style={{ fontSize: '11px' }}>
+          <span>
+            Định Giá Đất · Số liệu giá &amp; quy hoạch mang tính tham khảo (không phải Chứng thư thẩm định giá theo Luật Giá 16/2023/QH15).
+          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" onClick={() => openLegal('privacy')} className="hover:text-gold-400">Bảo mật &amp; DLCN</button>
+            <button type="button" onClick={() => openLegal('terms')} className="hover:text-gold-400">Điều khoản</button>
+            <button type="button" onClick={() => openLegal('disclaimer')} className="hover:text-gold-400">Miễn trừ</button>
+            <button
+              type="button"
+              onClick={() => {
+                setChangelogOpen(true);
+                trackEvent('changelog_open', { tab, userRole: roleKey });
+              }}
+              className="hover:text-gold-400 font-mono"
+            >
+              Changelog v2.6
+            </button>
+          </div>
+        </footer>
       </main>
 
       <nav className="mobile-nav" ref={mobileNavRef} aria-label="Điều hướng (di động)">
@@ -380,8 +471,11 @@ function Shell() {
         })}
       </nav>
 
-      <AuthModal />
+      <AuthModal onOpenLegal={openLegal} />
       <ChangelogModal open={changelogOpen} onClose={() => setChangelogOpen(false)} />
+      <SoftWallModal />
+      <LegalModal open={legalOpen} initialTab={legalTab} onClose={() => setLegalOpen(false)} />
+      <ConsentBanner onOpenPrivacy={() => openLegal('privacy')} />
       <SuperAdminLiveChat />
     </div>
   );
@@ -390,9 +484,11 @@ function Shell() {
 export default function App() {
   return (
     <AdminProvider>
-      <DataProvider>
-        <Shell />
-      </DataProvider>
+      <QuotaProvider>
+        <DataProvider>
+          <Shell />
+        </DataProvider>
+      </QuotaProvider>
     </AdminProvider>
   );
 }

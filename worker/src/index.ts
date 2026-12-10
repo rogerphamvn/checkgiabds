@@ -33,6 +33,17 @@ import {
   listChangelogApi,
   trackEventApi,
 } from './telemetry';
+import {
+  adminGetQuotaConfigApi,
+  adminUpdateQuotaConfigApi,
+  cleanupOldUsage,
+  consumeQuotaApi,
+  deleteMyDataApi,
+  exportMyDataApi,
+  getMyQuotaApi,
+  joinWaitlistApi,
+  saveConsentApi,
+} from './quota';
 
 export interface Env {
   DB: D1Database;
@@ -1384,6 +1395,30 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === '/api/news' && m === 'GET') return listNewsApi(env, url);
   if (path === '/api/changelog' && m === 'GET') return listChangelogApi(env);
   if (path === '/api/track' && m === 'POST') return trackEventApi(env, req);
+  if (path === '/api/me/quota' && m === 'GET') {
+    const u = await authUser(req, env);
+    return getMyQuotaApi(env, req, u, isAdmin(u, env));
+  }
+  if (path === '/api/quota/consume' && m === 'POST') {
+    const u = await authUser(req, env);
+    return consumeQuotaApi(env, req, u, isAdmin(u, env));
+  }
+  if (path === '/api/waitlist' && m === 'POST') {
+    const u = await authUser(req, env);
+    return joinWaitlistApi(env, req, u);
+  }
+  if (path === '/api/consent' && m === 'POST') {
+    const u = await authUser(req, env);
+    return saveConsentApi(env, req, u);
+  }
+  if (path === '/api/me/export-data' && m === 'GET') {
+    const u = await authUser(req, env);
+    return exportMyDataApi(env, u);
+  }
+  if (path === '/api/me/delete-data' && m === 'DELETE') {
+    const u = await authUser(req, env);
+    return deleteMyDataApi(env, u, isAdmin(u, env));
+  }
   if (path === '/api/news/refresh' && m === 'POST') {
     const u = await authUser(req, env);
     if (!isAdmin(u, env)) return err(u ? 403 : 401, 'Chỉ Super Admin mới kích hoạt cào tin nóng.');
@@ -1411,6 +1446,8 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (path === '/api/admin/chat' && m === 'POST') return adminChatApi(env, req);
     if (path === '/api/admin/chat/history' && m === 'GET') return adminChatHistoryApi(env);
     if (path === '/api/admin/analytics' && m === 'GET') return adminAnalyticsApi(env, url);
+    if (path === '/api/admin/quota-config' && m === 'GET') return adminGetQuotaConfigApi(env);
+    if (path === '/api/admin/quota-config' && m === 'PUT') return adminUpdateQuotaConfigApi(env, req);
     if (path === '/api/admin/changelog' && m === 'POST') return createChangelogApi(env, req);
     const clDel = /^\/api\/admin\/changelog\/([a-z0-9_]+)$/.exec(path);
     if (clDel && m === 'DELETE') return deleteChangelogApi(env, clDel[1]);
@@ -1482,6 +1519,7 @@ export default {
       Promise.all([
         refreshHotNews(env),
         runRadarSweep(env, 'cron-daily'),
+        cleanupOldUsage(env),
       ]),
     );
   },

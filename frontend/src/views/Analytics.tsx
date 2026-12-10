@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { Bar, Empty, Panel, SectionTitle, Stat } from '../components/Panel';
+import AdminQuotaPanel from '../components/AdminQuotaPanel';
 import { getSession } from '../lib/session';
 
 type AnalyticsResp = {
@@ -442,6 +443,8 @@ export default function Analytics() {
           </div>
         )}
       </Panel>
+      {/* Quản lý Hạn mức theo ngày (Daily Quota), Công tắc Kill-Switch & Pro Waitlist */}
+      <AdminQuotaPanel />
     </div>
   );
 }
