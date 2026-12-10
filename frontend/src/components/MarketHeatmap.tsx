@@ -297,32 +297,32 @@ export default function MarketHeatmap({
       </div>
 
       {/* Bộ lọc nhóm đất + Ô tìm nhanh + Chú giải màu */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5">
+        <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap gap-1.5 pb-0.5 sm:pb-0 -mx-0.5 px-0.5">
           {GROUP_OPTIONS.map((g) => (
             <button
               key={g.key}
               type="button"
               onClick={() => onLandGroupChange(g.key)}
-              className={`chip ${landGroup === g.key ? 'chip-gold' : ''}`}
+              className={`chip shrink-0 ${landGroup === g.key ? 'chip-gold' : ''}`}
             >
               {g.label}
             </button>
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
+          <div className="relative w-full sm:w-auto">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-mist-400 pointer-events-none" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Lọc tỉnh / quận…"
-              className="field !min-h-[34px] !py-1 !pl-8 !pr-3 !text-xs w-[170px] sm:w-[200px]"
+              className="field !min-h-[36px] !py-1 !pl-8 !pr-3 !text-xs w-full sm:w-[200px]"
             />
           </div>
-          <div className="flex items-center gap-2.5 text-mist-400" style={{ fontSize: '11px' }}>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-mist-400" style={{ fontSize: '11px' }}>
             <span className="inline-flex items-center gap-1">
               <span className="w-2.5 h-2.5 rounded-sm bg-jade-400/75" /> Xanh lá tăng
             </span>
@@ -336,21 +336,61 @@ export default function MarketHeatmap({
         </div>
       </div>
 
-      {/* Khu vực Treemap Heatmap */}
+      {/* Khu vực Treemap Heatmap (Desktop: Squarified Treemap · Mobile: Lưới ô nhiệt 2 cột dễ bấm) */}
       <div className="relative">
         {loading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 h-[380px]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 h-[320px] sm:h-[380px]">
             {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
               <div key={i} className="skeleton rounded-xl" />
             ))}
           </div>
         ) : layout.length === 0 ? (
-          <div className="h-[260px] rounded-2xl bg-black/25 border border-white/[0.06] flex items-center justify-center text-mist-400" style={{ fontSize: 'var(--fs-small)' }}>
+          <div className="h-[220px] rounded-2xl bg-black/25 border border-white/[0.06] flex items-center justify-center text-mist-400" style={{ fontSize: 'var(--fs-small)' }}>
             Không có tỉnh/thành nào khớp bộ lọc.
           </div>
         ) : (
+          <>
+          {/* MOBILE HEATMAP GRID (< 768px): rõ chữ, dễ bấm bằng 1 tay */}
+          <div className="grid grid-cols-2 gap-2 md:hidden">
+            {filteredProvinces.slice(0, 12).map((prov) => {
+              const tone = heatTone(prov.delta_pct);
+              const isSelected = selectedProvince === prov.name;
+              return (
+                <button
+                  key={`m-${prov.slug}`}
+                  type="button"
+                  onClick={() => onSelect(prov.name)}
+                  className={`rounded-xl p-3 text-left flex flex-col justify-between gap-1.5 min-h-[92px] active:scale-[0.98] transition-[transform,border-color] duration-150 ${
+                    isSelected ? 'ring-2 ring-gold-400' : ''
+                  }`}
+                  style={{
+                    background: tone.bg,
+                    border: `1px solid ${isSelected ? 'rgba(232,180,74,0.85)' : tone.border}`,
+                  }}
+                >
+                  <div className="flex items-start justify-between gap-1">
+                    <span className="font-display font-bold text-mist-50 text-xs leading-tight truncate">
+                      {prov.short_name}
+                    </span>
+                    <span className="num font-bold text-[11px] shrink-0" style={{ color: tone.badge }}>
+                      {prov.delta_pct !== null ? fmtDeltaPct(prov.delta_pct) : '—'}
+                    </span>
+                  </div>
+                  <div className="num font-extrabold text-gold-300 text-sm">
+                    {fmtTrM2(prov.median)}
+                  </div>
+                  <div className="flex items-center justify-between text-mist-300/80 num text-[10.5px]">
+                    <span>{prov.n_total.toLocaleString('vi-VN')} tin</span>
+                    <span>{prov.districts.length} quận ›</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* DESKTOP SQUARIFIED TREEMAP (>= 768px) */}
           <div
-            className="relative w-full rounded-2xl overflow-hidden bg-black/30 border border-white/[0.07]"
+            className="hidden md:block relative w-full rounded-2xl overflow-hidden bg-black/30 border border-white/[0.07]"
             style={{ height: 'clamp(360px, 48vh, 470px)' }}
             onMouseLeave={() => setHovered(null)}
           >
@@ -543,6 +583,7 @@ export default function MarketHeatmap({
               </div>
             )}
           </div>
+          </>
         )}
       </div>
 

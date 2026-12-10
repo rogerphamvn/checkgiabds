@@ -294,7 +294,7 @@ function Shell() {
               title="Nhật ký cập nhật"
             >
               <History className="w-3 h-3 text-gold-400" aria-hidden />
-              <span className="font-mono text-gold-400 font-semibold">v2.8</span>
+              <span className="font-mono text-gold-400 font-semibold">v2.9</span>
             </button>
             <button
               type="button"
@@ -341,7 +341,7 @@ function Shell() {
               <button
                 type="button"
                 onClick={() => (!user ? openAuthModal('login') : undefined)}
-                className={`chip hidden sm:inline-flex ${
+                className={`chip !px-2 sm:!px-2.5 ${
                   quota.features.valuation.remaining === 0
                     ? 'chip-clay'
                     : quota.features.valuation.remaining <= 1
@@ -350,9 +350,11 @@ function Shell() {
                 }`}
                 title="Số lượt tra cứu định giá miễn phí còn lại hôm nay (làm mới 00:00 giờ VN)"
               >
-                <Zap className="w-3 h-3 text-gold-400" aria-hidden />
+                <Zap className="w-3 h-3 text-gold-400 shrink-0" aria-hidden />
                 <span className="num">
-                  Còn {quota.features.valuation.remaining}/{quota.features.valuation.limit} lượt
+                  <span className="hidden sm:inline">Còn </span>
+                  {quota.features.valuation.remaining}/{quota.features.valuation.limit}
+                  <span className="hidden sm:inline"> lượt</span>
                 </span>
               </button>
             )}
@@ -365,9 +367,9 @@ function Shell() {
               className="chip hidden sm:inline-flex"
               title="Xem Nhật ký cập nhật hệ thống (Changelog)"
             >
-              <History className="w-3 h-3 text-gold-400" aria-hidden /> v2.8
+              <History className="w-3 h-3 text-gold-400" aria-hidden /> v2.9
             </button>
-            <span className="chip chip-jade chip-dot" title="Số tin rao bán thật trong kho">
+            <span className="chip chip-jade chip-dot hidden sm:inline-flex" title="Số tin rao bán thật trong kho">
               <span className="num">{nPosts.toLocaleString('vi-VN')}</span> tin
             </span>
             {isSuperAdmin && (
@@ -443,7 +445,7 @@ function Shell() {
               }}
               className="hover:text-gold-400 font-mono"
             >
-              Changelog v2.8
+              Changelog v2.9
             </button>
           </div>
         </footer>
@@ -469,7 +471,12 @@ function Shell() {
                   transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                 />
               )}
-              <Icon className="mn-icon" aria-hidden />
+              <div className="relative z-[2] inline-flex items-center justify-center">
+                <Icon className="mn-icon" aria-hidden />
+                {!user && MEMBER_KEYS.includes(n.key) && (
+                  <Lock className="w-2.5 h-2.5 text-gold-400 absolute -top-0.5 -right-2" aria-hidden />
+                )}
+              </div>
               <span className="relative z-[2]">{n.short}</span>
             </button>
           );

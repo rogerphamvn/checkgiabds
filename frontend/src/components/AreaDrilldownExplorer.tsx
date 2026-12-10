@@ -192,22 +192,22 @@ export default function AreaDrilldownExplorer({
       </div>
 
       {/* Thanh chuyển cấp (Quận/Huyện cũ · Phường/Xã mới · Từng con đường) + Tìm & Sắp xếp */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="inline-flex flex-wrap rounded-xl p-0.5 bg-white/[0.04] border border-white/[0.08]">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5">
+        <div className="grid grid-cols-3 sm:inline-flex rounded-xl p-0.5 bg-white/[0.04] border border-white/[0.08] w-full sm:w-auto">
           <button
             type="button"
             onClick={() => {
               setActiveTab('districts');
               setShowAll(false);
             }}
-            className={`px-2.5 py-1.5 rounded-[10px] text-xs font-medium inline-flex items-center gap-1.5 transition-[background-color,color] duration-150 ${
+            className={`px-2 sm:px-2.5 py-1.5 rounded-[10px] text-[11px] sm:text-xs font-medium inline-flex items-center justify-center gap-1 transition-[background-color,color] duration-150 ${
               activeTab === 'districts'
                 ? 'bg-gold-500/20 text-gold-300 shadow-[inset_0_0_0_1px_rgba(232,180,74,0.35)]'
                 : 'text-mist-400 hover:text-mist-100'
             }`}
           >
-            <Building2 className="w-3.5 h-3.5" aria-hidden />
-            Quận / Huyện cũ ({data?.districts.length ?? 0})
+            <Building2 className="w-3.5 h-3.5 shrink-0 hidden sm:inline" aria-hidden />
+            <span className="truncate">Quận ({data?.districts.length ?? 0})</span>
           </button>
           <button
             type="button"
@@ -215,14 +215,14 @@ export default function AreaDrilldownExplorer({
               setActiveTab('wards');
               setShowAll(false);
             }}
-            className={`px-2.5 py-1.5 rounded-[10px] text-xs font-medium inline-flex items-center gap-1.5 transition-[background-color,color] duration-150 ${
+            className={`px-2 sm:px-2.5 py-1.5 rounded-[10px] text-[11px] sm:text-xs font-medium inline-flex items-center justify-center gap-1 transition-[background-color,color] duration-150 ${
               activeTab === 'wards'
                 ? 'bg-gold-500/20 text-gold-300 shadow-[inset_0_0_0_1px_rgba(232,180,74,0.35)]'
                 : 'text-mist-400 hover:text-mist-100'
             }`}
           >
-            <MapPin className="w-3.5 h-3.5" aria-hidden />
-            Phường / Xã ({data?.wards.length ?? 0})
+            <MapPin className="w-3.5 h-3.5 shrink-0 hidden sm:inline" aria-hidden />
+            <span className="truncate">Phường ({data?.wards.length ?? 0})</span>
           </button>
           <button
             type="button"
@@ -230,19 +230,19 @@ export default function AreaDrilldownExplorer({
               setActiveTab('roads');
               setShowAll(false);
             }}
-            className={`px-2.5 py-1.5 rounded-[10px] text-xs font-medium inline-flex items-center gap-1.5 transition-[background-color,color] duration-150 ${
+            className={`px-2 sm:px-2.5 py-1.5 rounded-[10px] text-[11px] sm:text-xs font-medium inline-flex items-center justify-center gap-1 transition-[background-color,color] duration-150 ${
               activeTab === 'roads'
                 ? 'bg-gold-500/20 text-gold-300 shadow-[inset_0_0_0_1px_rgba(232,180,74,0.35)]'
                 : 'text-mist-400 hover:text-mist-100'
             }`}
           >
-            <Route className="w-3.5 h-3.5" aria-hidden />
-            Từng con đường ({data?.roads.length ?? 0})
+            <Route className="w-3.5 h-3.5 shrink-0 hidden sm:inline" aria-hidden />
+            <span className="truncate">Đường ({data?.roads.length ?? 0})</span>
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="relative">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 w-full sm:w-auto">
+          <div className="relative w-full sm:w-auto">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-mist-400 pointer-events-none" />
             <input
               type="text"
@@ -255,9 +255,10 @@ export default function AreaDrilldownExplorer({
                     ? 'Lọc phường/xã…'
                     : 'Lọc tên đường…'
               }
-              className="field !min-h-[32px] !py-1 !pl-8 !pr-2.5 !text-xs w-[160px]"
+              className="field !min-h-[34px] !py-1 !pl-8 !pr-2.5 !text-xs w-full sm:w-[160px]"
             />
           </div>
+          <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap gap-1 pb-0.5 sm:pb-0">
           {(
             [
               ['n', 'Nhiều tin'],
@@ -270,11 +271,12 @@ export default function AreaDrilldownExplorer({
               key={k}
               type="button"
               onClick={() => setSortBy(k)}
-              className={`chip !py-1 !px-2 text-[11px] ${sortBy === k ? 'chip-gold' : ''}`}
+              className={`chip shrink-0 !py-1 !px-2 text-[11px] ${sortBy === k ? 'chip-gold' : ''}`}
             >
               <ArrowUpDown className="w-3 h-3" aria-hidden /> {lbl}
             </button>
           ))}
+          </div>
         </div>
       </div>
 
@@ -297,7 +299,73 @@ export default function AreaDrilldownExplorer({
           Chưa có dữ liệu khớp bộ lọc tại phạm vi này. Thử bỏ lọc từ khoá hoặc chọn cấp cao hơn trên thanh đường dẫn.
         </div>
       ) : (
-        <div className="scroller -mx-1">
+        <>
+        {/* MOBILE CARDS (< 640px): 1 chạm đào sâu Quận -> Phường -> Đường, không cần cuộn ngang */}
+        <div className="space-y-2 sm:hidden">
+          {visible.map((item, idx) => {
+            const isSelected =
+              (activeTab === 'districts' && district === item.name) ||
+              (activeTab === 'wards' && ward === item.name) ||
+              (activeTab === 'roads' && road === item.name);
+            return (
+              <button
+                key={`md-${activeTab}-${item.parent}-${item.name}`}
+                type="button"
+                onClick={() => handleRowClick(item)}
+                className={`w-full text-left rounded-xl p-3 bg-black/25 border space-y-1.5 active:scale-[0.99] transition-[background-color,border-color,transform] duration-150 ${
+                  isSelected ? 'border-gold-400/60 bg-gold-500/[0.12]' : 'border-white/[0.08]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="num text-mist-500 text-[11px] font-semibold">#{idx + 1}</span>
+                      <span className={`font-semibold text-sm truncate ${isSelected ? 'text-gold-300' : 'text-mist-50'}`}>
+                        {item.name}
+                      </span>
+                    </div>
+                    {item.parent && <div className="text-mist-500 text-[11px] truncate">{item.parent}</div>}
+                  </div>
+                  <div className="shrink-0">
+                    {item.delta_pct === null ? (
+                      <span className="text-mist-500 text-[10.5px]">ít mẫu</span>
+                    ) : item.delta_pct >= 0.5 ? (
+                      <span className="chip chip-jade !py-0.5 !px-1.5 num text-[11px]">
+                        <ArrowUpRight className="w-3 h-3" /> {fmtDeltaPct(item.delta_pct)}
+                      </span>
+                    ) : item.delta_pct <= -0.5 ? (
+                      <span className="chip chip-clay !py-0.5 !px-1.5 num text-[11px]">
+                        <ArrowDownRight className="w-3 h-3" /> {fmtDeltaPct(item.delta_pct)}
+                      </span>
+                    ) : (
+                      <span className="chip !py-0.5 !px-1.5 num text-[11px]">{fmtDeltaPct(item.delta_pct)}</span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06]">
+                  <div className="min-w-0">
+                    <div className="flex items-baseline gap-2 flex-wrap">
+                      <span className="num font-bold text-gold-400 text-sm">{fmtTrM2(item.median)}</span>
+                      {activeTab === 'roads' && item.state_price && (
+                        <span className="num text-jade-400 text-[11px]">NN: {fmtTrM2(item.state_price)}</span>
+                      )}
+                    </div>
+                    <div className="num text-mist-400 text-[11px] truncate">
+                      Biên độ: {fmtTrM2(item.p10)} – {fmtTrM2(item.p90)} · {item.n_total} tin
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <InlineSpark points={item.sparkline} delta={item.delta_pct} />
+                    <ChevronRight className={`w-4 h-4 ${isSelected ? 'text-gold-400' : 'text-mist-500'}`} />
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* DESKTOP TABLE (>= 640px) */}
+        <div className="hidden sm:block scroller -mx-1">
           <table className="data-table">
             <thead>
               <tr>
@@ -403,6 +471,7 @@ export default function AreaDrilldownExplorer({
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {!q.trim() && rows.length > 12 && (

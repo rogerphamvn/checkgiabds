@@ -138,6 +138,31 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
 }
 
 /* ---------- Hiệu ứng ánh sáng con trỏ & vòng sóng click ---------- */
+@media (hover: none), (pointer: coarse) {
+  .cursor-aura { display: none !important; }
+  .panel::before, .panel-flat::before { display: none !important; }
+}
+
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+@media (max-width: 640px) {
+  :root {
+    --section-px: 0.75rem;
+    --radius: 15px;
+    --mobile-nav-h: 66px;
+  }
+  .topbar {
+    padding: 0.58rem var(--section-px);
+    gap: 0.45rem;
+    margin-bottom: 0.85rem;
+  }
+  .field-hero {
+    min-height: 48px;
+    font-size: 0.92rem;
+  }
+}
+
 .cursor-aura {
   position: fixed;
   top: 0;
@@ -348,7 +373,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
     margin: 0 auto;
   }
   @media (max-width: 900px) {
-    .main-area { padding-bottom: calc(var(--mobile-nav-h) + 1.75rem + env(safe-area-inset-bottom)); }
+    .main-area { padding-bottom: calc(var(--mobile-nav-h) + 2.5rem + env(safe-area-inset-bottom)); }
   }
 
   /* ===================== Bề mặt với phản chiếu ánh kim theo con trỏ ===================== */

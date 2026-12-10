@@ -199,9 +199,9 @@ export default function PriceHistoryChart({
         )}
       </div>
 
-      {/* 3 thẻ KPI chuẩn Batdongsan (Giá phổ biến nhất · % tăng/giảm · So với đỉnh) */}
-      <div className="grid sm:grid-cols-3 gap-2.5">
-        <div className="panel-flat p-3.5 sm:p-4">
+      {/* 3 thẻ KPI chuẩn Batdongsan (Mobile: Giá phổ biến chiếm trọn hàng đầu, 2 thẻ % nằm song song dưới) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <div className="panel-flat p-3 sm:p-4 col-span-2 sm:col-span-1">
           <div className="num font-display font-extrabold text-mist-50 tracking-tight" style={{ fontSize: 'clamp(1.25rem, 2.2vw, 1.65rem)' }}>
             {loading ? '—' : fmtTrM2(summary?.latest_median)}
           </div>
@@ -297,13 +297,31 @@ export default function PriceHistoryChart({
         ) : (
           <div className="relative">
             <div className="flex items-center justify-between mb-1">
-              <span className="text-mist-400 font-medium" style={{ fontSize: '11px' }}>tr/m²</span>
+              <span className="text-mist-400 font-medium" style={{ fontSize: '11px' }}>tr/m² · chạm/rê để xem mốc</span>
               {points.length === 1 && (
                 <span className="text-gold-400" style={{ fontSize: '11px' }}>
-                  Hiện có 1 mốc thời gian — hệ thống sẽ tự nối đường khi Rada 5 ngày ghi thêm mốc mới
+                  Hiện có 1 mốc thời gian
                 </span>
               )}
             </div>
+
+            {/* Thanh đọc số liệu ghim gọn cho Mobile (< 640px) khi chạm vào biểu đồ */}
+            {activePoint && (
+              <div className="sm:hidden mb-2 rounded-xl px-2.5 py-2 bg-black/50 border border-gold-400/30 grid grid-cols-3 gap-1.5 num text-[11px]">
+                <div>
+                  <div className="text-mist-400">Cao nhất</div>
+                  <div className="text-[#D2C1E6] font-semibold">{fmtTrM2(activePoint.p90)}</div>
+                </div>
+                <div>
+                  <div className="text-mist-400">Phổ biến ({activePoint.label})</div>
+                  <div className="text-jade-400 font-bold">{fmtTrM2(activePoint.median)}</div>
+                </div>
+                <div>
+                  <div className="text-mist-400">Thấp nhất</div>
+                  <div className="text-gold-400 font-semibold">{fmtTrM2(activePoint.p10)}</div>
+                </div>
+              </div>
+            )}
 
             <svg
               viewBox={`0 0 ${W} ${H}`}
@@ -453,10 +471,10 @@ export default function PriceHistoryChart({
               })}
             </svg>
 
-            {/* Floating Tooltip khi rê chuột */}
+            {/* Floating Tooltip khi rê chuột (Desktop >= 640px) */}
             {activePoint && hoverIdx !== null && (
               <div
-                className="pointer-events-none absolute top-2 z-20 rounded-xl px-3.5 py-2.5 border border-gold-400/30 shadow-2xl backdrop-blur-md"
+                className="hidden sm:block pointer-events-none absolute top-2 z-20 rounded-xl px-3.5 py-2.5 border border-gold-400/30 shadow-2xl backdrop-blur-md"
                 style={{
                   background: 'rgba(10, 17, 14, 0.94)',
                   left: hoverIdx > points.length / 2 ? '12px' : undefined,

@@ -47,8 +47,8 @@ export default function LandingShowcase({
     <div className="space-y-8 pb-8">
       {/* 1. HERO FULL-BLEED NANO BANANA 3 + 2.5D PARALLAX */}
       <section
-        className="relative rounded-[28px] overflow-hidden border border-gold-400/25 shadow-2xl"
-        style={{ minHeight: 'min(76vh, 620px)' }}
+        className="relative rounded-[22px] sm:rounded-[28px] overflow-hidden border border-gold-400/25 shadow-2xl"
+        style={{ minHeight: 'min(70vh, 600px)' }}
         onMouseMove={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
           const nx = (e.clientX - rect.left) / rect.width - 0.5;
@@ -76,19 +76,19 @@ export default function LandingShowcase({
           style={{ background: 'linear-gradient(180deg, transparent, rgba(7,13,10,0.96))' }}
         />
 
-        <div className="relative z-10 p-6 sm:p-10 lg:p-12 flex flex-col justify-between h-full min-h-[min(76vh,620px)]">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="chip chip-jade chip-dot">Dữ liệu thật · Tự động cập nhật hằng ngày</span>
-            <span className="chip chip-gold">Chuẩn 34 tỉnh/thành mới sau sáp nhập</span>
+        <div className="relative z-10 p-4 sm:p-10 lg:p-12 flex flex-col justify-between h-full min-h-[min(70vh,600px)]">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <span className="chip chip-jade chip-dot text-[11px] sm:text-xs">Dữ liệu thật · Cập nhật hằng ngày</span>
+            <span className="chip chip-gold text-[11px] sm:text-xs">Chuẩn 34 tỉnh/thành mới</span>
           </div>
 
-          <div className="max-w-2xl my-8">
+          <div className="max-w-2xl my-5 sm:my-8">
             <motion.h1
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
               className="font-display font-extrabold text-mist-50 tracking-tight"
-              style={{ fontSize: 'clamp(2rem, 4.2vw, 3.4rem)', lineHeight: 1.06 }}
+              style={{ fontSize: 'clamp(1.65rem, 4.2vw, 3.35rem)', lineHeight: 1.08 }}
             >
               Định giá đất &amp; soi quy hoạch{' '}
               <span className="text-gradient">từ dữ liệu thật toàn quốc.</span>
@@ -98,8 +98,8 @@ export default function LandingShowcase({
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.45, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-              className="text-mist-200 mt-4 max-w-xl leading-relaxed"
-              style={{ fontSize: 'clamp(0.95rem, 1.3vw, 1.08rem)' }}
+              className="text-mist-200 mt-3 sm:mt-4 max-w-xl leading-relaxed"
+              style={{ fontSize: 'clamp(0.88rem, 1.3vw, 1.06rem)' }}
             >
               Đối chiếu tức thì <b className="text-gold-300">Bảng giá đất Nhà nước</b> với <b className="text-jade-300">Trung vị giá thị trường</b> từng loại đất (Thổ cư, CLN, Nông nghiệp), phủ trực tiếp <b>3.675 lớp quy hoạch</b> lên Google Vệ tinh và theo dõi biểu đồ biến động giá theo thời gian.
             </motion.p>
@@ -108,21 +108,21 @@ export default function LandingShowcase({
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.45, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="mt-7 flex flex-wrap items-center gap-3"
+              className="mt-5 sm:mt-7 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 sm:gap-3"
             >
               <button
                 type="button"
                 onClick={onLogin}
-                className="btn btn-gold !min-h-[52px] !px-6 !rounded-2xl text-[0.95rem] shadow-[0_12px_36px_rgba(232,180,74,0.28)]"
+                className="btn btn-gold w-full sm:w-auto !min-h-[48px] sm:!min-h-[52px] !px-5 sm:!px-6 !rounded-2xl text-[0.9rem] sm:text-[0.95rem] shadow-[0_12px_36px_rgba(232,180,74,0.28)]"
               >
-                <LogIn className="w-4 h-4" /> Đăng nhập Google miễn phí (10 lượt/ngày)
+                <LogIn className="w-4 h-4 shrink-0" /> Đăng nhập Google miễn phí (10 lượt/ngày)
               </button>
               <button
                 type="button"
                 onClick={onTryGuest}
-                className="btn !min-h-[52px] !px-5 !rounded-2xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/15 text-mist-100 text-[0.92rem]"
+                className="btn w-full sm:w-auto !min-h-[46px] sm:!min-h-[52px] !px-5 !rounded-2xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/15 text-mist-100 text-[0.88rem] sm:text-[0.92rem]"
               >
-                Trải nghiệm nhanh (3 lượt/ngày) <ArrowRight className="w-4 h-4 text-gold-400" />
+                Trải nghiệm nhanh (3 lượt/ngày) <ArrowRight className="w-4 h-4 text-gold-400 shrink-0" />
               </button>
             </motion.div>
 

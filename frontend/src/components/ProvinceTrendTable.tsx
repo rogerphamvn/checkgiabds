@@ -85,19 +85,19 @@ export default function ProvinceTrendTable({ provinces, loading, selectedProvinc
           </h3>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
+          <div className="relative w-full sm:w-auto">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-mist-400 pointer-events-none" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Tìm tỉnh/thành…"
-              className="field !min-h-[34px] !py-1 !pl-8 !pr-3 !text-xs w-[170px]"
+              className="field !min-h-[36px] !py-1 !pl-8 !pr-3 !text-xs w-full sm:w-[175px]"
             />
           </div>
 
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap gap-1 pb-0.5 sm:pb-0">
             {(
               [
                 ['n', 'Nhiều tin'],
@@ -110,7 +110,7 @@ export default function ProvinceTrendTable({ provinces, loading, selectedProvinc
                 key={k}
                 type="button"
                 onClick={() => setSortBy(k)}
-                className={`chip !py-1 !px-2.5 ${sortBy === k ? 'chip-gold' : ''}`}
+                className={`chip shrink-0 !py-1 !px-2.5 ${sortBy === k ? 'chip-gold' : ''}`}
               >
                 <ArrowUpDown className="w-3 h-3" aria-hidden /> {lbl}
               </button>
@@ -130,7 +130,67 @@ export default function ProvinceTrendTable({ provinces, loading, selectedProvinc
           Không tìm thấy tỉnh/thành khớp “{query}”.
         </div>
       ) : (
-        <div className="scroller -mx-1">
+        <>
+        {/* MOBILE CARD LIST (< 640px): đọc 1 chạm không cần cuộn ngang */}
+        <div className="space-y-2 sm:hidden">
+          {visible.map((p, idx) => {
+            const active = selectedProvince === p.name;
+            return (
+              <button
+                key={`mp-${p.slug}`}
+                type="button"
+                onClick={() => onSelect(p.name)}
+                className={`w-full text-left panel-flat p-3 space-y-2 active:scale-[0.99] transition-[background-color,border-color,transform] duration-150 ${
+                  active ? '!border-gold-400/60 !bg-gold-500/[0.11]' : ''
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="num text-mist-500 text-xs font-semibold w-5 shrink-0">#{idx + 1}</span>
+                    <div className="min-w-0">
+                      <div className={`font-semibold text-sm truncate ${active ? 'text-gold-300' : 'text-mist-50'}`}>
+                        {p.short_name}
+                      </div>
+                      <div className="text-mist-500 text-[11px] truncate">
+                        {p.districts.slice(0, 2).map((d) => d.name).join(' · ') || p.name}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="shrink-0">
+                    {p.delta_pct === null ? (
+                      <span className="text-mist-500 text-[11px]">ít mẫu</span>
+                    ) : p.delta_pct >= 0.5 ? (
+                      <span className="chip chip-jade !py-0.5 !px-2 num text-xs">
+                        <ArrowUpRight className="w-3 h-3" /> {fmtDeltaPct(p.delta_pct)}
+                      </span>
+                    ) : p.delta_pct <= -0.5 ? (
+                      <span className="chip chip-clay !py-0.5 !px-2 num text-xs">
+                        <ArrowDownRight className="w-3 h-3" /> {fmtDeltaPct(p.delta_pct)}
+                      </span>
+                    ) : (
+                      <span className="chip !py-0.5 !px-2 num text-xs">{fmtDeltaPct(p.delta_pct)}</span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06]">
+                  <div className="min-w-0">
+                    <div className="num font-bold text-gold-400 text-sm">{fmtTrM2(p.median)}</div>
+                    <div className="num text-mist-400 text-[11px] truncate">
+                      P25–75: {fmtTrM2(p.p25)} – {fmtTrM2(p.p75)} · {p.n_total.toLocaleString('vi-VN')} tin
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <RowSparkline points={p.sparkline} delta={p.delta_pct} />
+                    <ChevronRight className={`w-4 h-4 ${active ? 'text-gold-400' : 'text-mist-500'}`} />
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* DESKTOP TABLE (>= 640px) */}
+        <div className="hidden sm:block scroller -mx-1">
           <table className="data-table">
             <thead>
               <tr>
@@ -212,6 +272,7 @@ export default function ProvinceTrendTable({ provinces, loading, selectedProvinc
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {!query.trim() && rows.length > 14 && (

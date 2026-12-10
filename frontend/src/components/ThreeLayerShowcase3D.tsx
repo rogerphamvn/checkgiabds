@@ -658,7 +658,7 @@ export default function ThreeLayerShowcase3D() {
   }
 
   return (
-    <div className="relative flex-1 min-h-[360px] sm:min-h-[420px] overflow-hidden bg-[radial-gradient(circle_at_50%_38%,rgba(22,60,44,0.48),rgba(6,12,9,0.96)_76%)]">
+    <div className="relative flex-1 min-h-[320px] sm:min-h-[420px] overflow-hidden bg-[radial-gradient(circle_at_50%_38%,rgba(22,60,44,0.48),rgba(6,12,9,0.96)_76%)]">
       {/* Canvas Three.js 3D */}
       <div ref={mountRef} className="absolute inset-0 cursor-grab active:cursor-grabbing" aria-label="Mô hình 3D Three.js 3 lớp dữ liệu địa chính" />
 
@@ -690,7 +690,7 @@ export default function ThreeLayerShowcase3D() {
           </span>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap gap-1.5 pb-0.5 sm:pb-0">
           {(
             [
               ['auto', 'Tự động'],
@@ -705,7 +705,7 @@ export default function ThreeLayerShowcase3D() {
               key={k}
               type="button"
               onClick={() => setMode(k)}
-              className={`chip !py-1 !px-2.5 text-[11px] ${mode === k ? 'chip-gold' : 'bg-black/40 hover:bg-white/10'}`}
+              className={`chip shrink-0 !py-1 !px-2.5 text-[11px] ${mode === k ? 'chip-gold' : 'bg-black/40 hover:bg-white/10'}`}
             >
               {lbl}
             </button>

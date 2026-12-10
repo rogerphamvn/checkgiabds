@@ -117,7 +117,7 @@ export default function SuperAdminLiveChat() {
             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-950" />
           </span>
           <MessageCircle className="w-4 h-4 shrink-0" />
-          <span className="font-display font-bold text-sm tracking-tight">Live Chat Định Giá</span>
+          <span className="font-display font-bold text-xs sm:text-sm tracking-tight">Live Chat<span className="hidden sm:inline"> Định Giá</span></span>
         </button>
       )}
 
