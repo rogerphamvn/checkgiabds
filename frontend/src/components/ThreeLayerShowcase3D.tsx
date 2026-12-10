@@ -88,9 +88,9 @@ export default function ThreeLayerShowcase3D() {
     renderer.domElement.style.height = '100%';
 
     const scene = new Scene();
-    const camera = new PerspectiveCamera(36, (container.clientWidth || 560) / (container.clientHeight || 420), 0.1, 100);
-    camera.position.set(5.4, 4.15, 5.5);
-    camera.lookAt(0, 0.35, 0);
+    const camera = new PerspectiveCamera(35, (container.clientWidth || 560) / (container.clientHeight || 420), 0.1, 100);
+    camera.position.set(6.5, 4.9, 6.6);
+    camera.lookAt(0, 0.92, 0);
 
     // Hệ thống chiếu sáng studio Obsidian-Emerald + Champagne Gold
     const ambient = new AmbientLight(0x88b8a4, 0.9);
