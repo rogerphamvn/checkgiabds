@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Panel, SectionTitle, Stat, Bar, Empty } from '../components/Panel';
 import EditorialHeroBanner from '../components/EditorialHeroBanner';
+import MarketPulseDashboard from '../components/MarketPulseDashboard';
 import { formatPerM2 } from '../lib/stats';
 import { loadIndex, loadProvince, type IndexData, type ProvData } from '../lib/market';
 
@@ -77,6 +78,17 @@ export default function Atlas() {
           <Stat label="Trung vị toàn quốc" value={formatPerM2(nationalMedian)} tone="gold" />
         </div>
       </EditorialHeroBanner>
+
+      {/* Treemap Heatmap + Đào sâu biểu đồ biên độ 3 đường + Bảng xếp hạng 34 tỉnh/thành có Sparkline */}
+      <MarketPulseDashboard
+        defaultProvince="Thành phố Hồ Chí Minh"
+        onExploreProvince={(provName) => {
+          const hit = index?.provinces.find(
+            (p) => p.name.toLowerCase().includes(provName.toLowerCase()),
+          );
+          if (hit) setSlug(hit.slug);
+        }}
+      />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <Panel>

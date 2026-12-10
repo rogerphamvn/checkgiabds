@@ -5,6 +5,8 @@ import HeroParallaxStage from '../components/HeroParallaxStage';
 import ZoningLegend from '../components/ZoningLegend';
 import { Panel, Stat, SectionTitle, Empty, Bar, Banner } from '../components/Panel';
 import AiAnalysis from '../components/AiAnalysis';
+import PriceHistoryChart from '../components/PriceHistoryChart';
+import MarketPulseDashboard from '../components/MarketPulseDashboard';
 import { useStore } from '../lib/store';
 import { parseCoordInput, isShortMapsLink, latLngToVn2000, roundCoord, haversine, MERIDIANS, type LatLng } from '../lib/geo';
 import { geocodeAddress, reverseGeocode, expandShortLink, type GeoPlace } from '../lib/geocode';
@@ -967,6 +969,22 @@ export default function Lookup() {
         </Panel>
       )}
 
+      {/* Biểu đồ biên độ dao động & biến động giá theo thời gian cho khu vực vừa tra cứu */}
+      {point && (resolved?.provinceNew || resolved?.provinceOld) && (
+        <PriceHistoryChart
+          province={resolved?.provinceNew || resolved?.provinceOld || ''}
+          district={effectiveDistrict}
+          initialLandGroup={
+            landBucket === 'o'
+              ? 'o'
+              : landBucket === 'cln' || landBucket === 'nn_other'
+                ? 'nn'
+                : 'all'
+          }
+          onDistrictClear={effectiveDistrict ? () => setDistrictPick('') : undefined}
+        />
+      )}
+
       {point && (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <Panel>
@@ -1154,15 +1172,14 @@ export default function Lookup() {
         />
       )}
 
-      {!point && (
-        <Panel>
-          <Empty
-            icon={<Crosshair className="w-5 h-5 text-gold-400" />}
-            title="Chưa chọn vị trí"
-            hint="Nhập toạ độ ở ô trên, bấm vào bản đồ, hoặc dán link Google Maps. Ví dụ: Xã Xuân Hòa, Xuân Lộc (10.928, 107.479)."
-          />
-        </Panel>
-      )}
+      {/* Dashboard Tổng quan biến động giá theo khu vực & 34 tỉnh/thành (Treemap + Sparkline Table + Đào sâu 3 đường) */}
+      <MarketPulseDashboard
+        onExploreProvince={(provName) => {
+          setInput(provName);
+          locate(provName);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
 
       <div className="grid sm:grid-cols-3 gap-3">
         {[

@@ -25,6 +25,7 @@ import {
   searchAllApi,
   testProviderApi,
 } from './hub';
+import { marketHeatmapApi, priceHistoryApi } from './analytics';
 
 export interface Env {
   DB: D1Database;
@@ -1373,6 +1374,8 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     return err(404, 'Không tìm thấy API quản trị.');
   }
   if (path === '/api/price-trend' && m === 'GET') return priceTrendApi(env, url);
+  if (path === '/api/price-history' && m === 'GET') return priceHistoryApi(env, url, req);
+  if (path === '/api/market-heatmap' && m === 'GET') return marketHeatmapApi(env, url, req);
   if (path === '/api/radar/status' && m === 'GET') return radarStatusApi(env);
   if ((path === '/api/radar/run' || path === '/api/radar/snapshot') && m === 'POST') {
     const u = await authUser(req, env);

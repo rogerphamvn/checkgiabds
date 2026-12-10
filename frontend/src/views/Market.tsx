@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BarChart3, ChevronRight, Loader2, ExternalLink, Info, ArrowUpDown, Search, Landmark, Globe } from 'lucide-react';
 import { Panel, Stat, SectionTitle, Empty, Bar, ErrorState, PanelSkeleton } from '../components/Panel';
+import PriceHistoryChart from '../components/PriceHistoryChart';
 
 type Agg = {
   n: number;
@@ -323,6 +324,17 @@ export default function Market() {
           </div>
         )}
       </Panel>
+
+      {/* Biểu đồ biên độ dao động & biến động giá theo thời gian cho tỉnh / quận đang chọn */}
+      {provMeta && (
+        <PriceHistoryChart
+          province={provMeta.name}
+          district={district}
+          initialLandGroup={group || 'all'}
+          compact
+          onDistrictClear={district ? () => { setDistrict(''); setWard(''); } : undefined}
+        />
+      )}
 
       {/* KẾT QUẢ TÌM KIẾM SERVER D1 KHI NHẬP TÊN ĐƯỜNG / LOẠI ĐẤT (Sửa dứt điểm Hình 4 — tách 2 khối rõ ràng) */}
       {isSearching && (
