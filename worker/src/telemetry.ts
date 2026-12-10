@@ -41,7 +41,13 @@ function cleanReferrer(raw?: string): string {
   try {
     const u = new URL(s);
     const host = u.hostname.replace(/^www\./, '').toLowerCase();
-    if (!host || host.includes('checkgiabds-worker.workers.dev') || host === 'localhost') return 'direct';
+    if (
+      !host ||
+      host.includes('checkgiabds-worker.workers.dev') ||
+      host === 'checkgiabds.online' ||
+      host.endsWith('.checkgiabds.online') ||
+      host === 'localhost'
+    ) return 'direct';
     return host.slice(0, 80);
   } catch {
     return s.slice(0, 80) || 'direct';
