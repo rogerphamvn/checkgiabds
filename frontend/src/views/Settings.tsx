@@ -8,7 +8,7 @@ import { loadAppConfig, type AppConfig } from '../lib/api';
 import { fetchRadarStatus, triggerRadarRun, type RadarStatus } from '../lib/market';
 
 export default function Settings() {
-  const { listings, landPrices, reload, loading, error } = useStore();
+  const { listings, listingsTotal, landPrices, landPricesTotal, reload, loading, error } = useStore();
   const { admin } = useAdmin();
   const [pulling, setPulling] = useState(false);
   const [pwOld, setPwOld] = useState('');
@@ -80,8 +80,8 @@ export default function Settings() {
       <Panel>
         <SectionTitle kicker="Hệ thống" title="Dữ liệu & nguồn" right={<button className="btn" onClick={async () => { setPulling(true); await reload(); setPulling(false); }} disabled={loading || pulling}>{pulling ? <RefreshCw className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />} Nạp lại</button>} />
         <div className="grid gap-2 sm:grid-cols-4">
-          <Stat label="Tin thị trường" value={listings.length.toLocaleString('vi-VN')} />
-          <Stat label="Dòng bảng giá" value={landPrices.length} />
+          <Stat label="Tin thị trường" value={(listingsTotal || listings.length).toLocaleString('vi-VN')} />
+          <Stat label="Dòng bảng giá" value={(landPricesTotal || landPrices.length).toLocaleString('vi-VN')} />
           <Stat label="Nguồn tin" value={sources.length} />
           <Stat label="Tình trạng" value={error ? 'Lỗi kho' : loading ? 'Đang nạp' : 'Bình thường'} tone={error ? 'clay' : 'jade'} sub={error || undefined} />
         </div>
@@ -92,8 +92,8 @@ export default function Settings() {
 
       <Panel>
         <SectionTitle
-          kicker="Rada tự động mỗi 5 ngày · Cloudflare Cron"
-          title="Dò giá đất & cập nhật biến động tự động"
+          kicker="Rada tự động hằng ngày · Cloudflare Cron + Antigravity"
+          title="Dò giá đất & cập nhật biến động hằng ngày"
           right={
             <button type="button" className="btn btn-gold" onClick={runRadarNow} disabled={radarBusy}>
               <Radio className={`w-4 h-4 ${radarBusy ? 'animate-spin' : ''}`} />
@@ -102,7 +102,7 @@ export default function Settings() {
           }
         />
         <div className="grid gap-2 sm:grid-cols-3 mb-3">
-          <Stat label="Lịch chạy tự động" value="Mỗi 5 ngày" sub="09:00 sáng VN (Cron 0 2 */5 * *)" tone="gold" />
+          <Stat label="Lịch chạy tự động" value="Hằng ngày" sub="09:00 sáng VN (Cron 0 2 * * *)" tone="gold" />
           <Stat label="Mốc lịch sử giá" value={radar?.snapshots_total ?? 0} sub={radar?.latest_snapshot_date ? `Mốc gần nhất: ${radar.latest_snapshot_date}` : 'Chưa có mốc'} tone="jade" />
           <Stat label="Số lần Rada đã chạy" value={radar?.runs?.length ?? 0} sub="Cloudflare Cron + Thủ công" />
         </div>

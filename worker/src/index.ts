@@ -25,7 +25,7 @@ import {
   searchAllApi,
   testProviderApi,
 } from './hub';
-import { marketHeatmapApi, priceHistoryApi } from './analytics';
+import { canonicalProvince, marketHeatmapApi, priceHistoryApi } from './analytics';
 
 export interface Env {
   DB: D1Database;
@@ -1182,23 +1182,28 @@ async function computeAndSaveSnapshots(env: Env): Promise<{ snapshots: number; c
   return { snapshots: stmts.length, changes, date: today };
 }
 
-// Danh sách các tỉnh/vùng trọng điểm để Cloudflare Cron 5 ngày quét nhanh gọn không vượt subrequest limit
-const CRON_REGIONS: { id: string; name: string; provNew: string }[] = [
-  { id: '2013', name: 'Đồng Nai', provNew: 'Đồng Nai' },
-  { id: '13000', name: 'Tp Hồ Chí Minh', provNew: 'Hồ Chí Minh' },
-  { id: '12000', name: 'Hà Nội', provNew: 'Hà Nội' },
-  { id: '3017', name: 'Đà Nẵng', provNew: 'Đà Nẵng' },
-  { id: '9057', name: 'Lâm Đồng', provNew: 'Lâm Đồng' },
-  { id: '7042', name: 'Bình Thuận', provNew: 'Lâm Đồng' },
-  { id: '2011', name: 'Bình Dương', provNew: 'Hồ Chí Minh' },
-  { id: '2012', name: 'Bà Rịa - Vũng Tàu', provNew: 'Hồ Chí Minh' },
-  { id: '7046', name: 'Khánh Hòa', provNew: 'Khánh Hòa' },
-  { id: '5027', name: 'Cần Thơ', provNew: 'Cần Thơ' },
-  { id: '4022', name: 'Hải Phòng', provNew: 'Hải Phòng' },
-  { id: '2015', name: 'Tây Ninh', provNew: 'Tây Ninh' },
-  { id: '5033', name: 'Long An', provNew: 'Tây Ninh' },
-  { id: '9055', name: 'Đắk Lắk', provNew: 'Đắk Lắk' },
-  { id: '4024', name: 'Quảng Ninh', provNew: 'Quảng Ninh' },
+// Danh sách 20 vùng thanh khoản cao quét HẰNG NGÀY + tự động xoay vòng các tỉnh còn lại qua loadChototRegions()
+const CRON_CORE_REGIONS: { id: string; name: string }[] = [
+  { id: '13000', name: 'Thành phố Hồ Chí Minh' },
+  { id: '2011', name: 'Bình Dương' },
+  { id: '2012', name: 'Bà Rịa - Vũng Tàu' },
+  { id: '12000', name: 'Thành phố Hà Nội' },
+  { id: '3017', name: 'Thành phố Đà Nẵng' },
+  { id: '2013', name: 'Tỉnh Đồng Nai' },
+  { id: '2014', name: 'Tỉnh Bình Phước' },
+  { id: '2015', name: 'Tỉnh Tây Ninh' },
+  { id: '5033', name: 'Tỉnh Long An' },
+  { id: '9057', name: 'Tỉnh Lâm Đồng' },
+  { id: '7042', name: 'Tỉnh Bình Thuận' },
+  { id: '7046', name: 'Tỉnh Khánh Hòa' },
+  { id: '5027', name: 'Thành phố Cần Thơ' },
+  { id: '4022', name: 'Thành phố Hải Phòng' },
+  { id: '4024', name: 'Tỉnh Quảng Ninh' },
+  { id: '9055', name: 'Tỉnh Đắk Lắk' },
+  { id: '5029', name: 'Tỉnh Đồng Tháp' },
+  { id: '5036', name: 'Tỉnh Vĩnh Long' },
+  { id: '5024', name: 'Tỉnh An Giang' },
+  { id: '6038', name: 'Tỉnh Thanh Hóa' },
 ];
 
 async function runRadarSweep(env: Env, triggerType: string) {
@@ -1206,54 +1211,79 @@ async function runRadarSweep(env: Env, triggerType: string) {
   const started = nowPB();
   await env.DB.prepare(
     'INSERT INTO radar_runs (id, trigger_type, started_at, sources, status, summary) VALUES (?,?,?,?,?,?)',
-  ).bind(runId, triggerType, started, 'nhatot.com', 'running', 'Đang quét tin mới nhất...').run();
+  ).bind(runId, triggerType, started, 'nhatot.com', 'running', 'Đang quét tin mới nhất toàn quốc...').run();
 
   let inserted = 0;
   const ts = nowPB();
   try {
-    // Quét 2 lượt (đất ở + đất nông nghiệp/CLN) cho các tỉnh trọng điểm
+    // Ghép 20 vùng trọng điểm hằng ngày + 10 vùng xoay vòng từ các tỉnh còn lại -> phủ đều 34/34 tỉnh mà vẫn gọn nhẹ
+    const coreIds = new Set(CRON_CORE_REGIONS.map((r) => r.id));
+    const sweepList: { id: string; name: string }[] = [...CRON_CORE_REGIONS];
+    try {
+      const allRegs = await loadChototRegions();
+      const extra = Object.entries(allRegs)
+        .filter(([id]) => !coreIds.has(id))
+        .map(([id, v]) => ({ id, name: v.name }))
+        .sort((a, b) => a.id.localeCompare(b.id));
+      if (extra.length) {
+        const dayIndex = Math.floor(Date.now() / 86_400_000);
+        const batchSize = 10;
+        const start = (dayIndex * batchSize) % extra.length;
+        for (let k = 0; k < Math.min(batchSize, extra.length); k += 1) {
+          sweepList.push(extra[(start + k) % extra.length]);
+        }
+      }
+    } catch { /* dùng danh sách core nếu không tải được loadRegions */ }
+
     const existingRes = await env.DB.prepare('SELECT url FROM listings').all<{ url: string }>();
     const haveUrls = new Set((existingRes.results || []).map((r) => r.url));
     const inserts: D1PreparedStatement[] = [];
 
-    for (const reg of CRON_REGIONS) {
-      for (const lt of ['1', '4']) {
-        try {
-          const r = await fetch(`https://gateway.chotot.com/v1/public/ad-listing?cg=1040&st=s,k&region_v2=${reg.id}&land_type=${lt}&limit=20`, {
-            headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' },
-          });
-          if (!r.ok) continue;
-          const j = (await r.json()) as { ads?: { list_id?: number; subject?: string; body?: string; price?: number; size?: number; size_unit?: number; price_million_per_m2?: number; land_type?: number; area_name?: string; region_name?: string; ward_name?: string; street_name?: string; date?: string; image?: string; latitude?: number; longitude?: number }[] };
-          for (const ad of j.ads || []) {
-            if (!ad.list_id) continue;
-            const aSlug = vnSlug(ad.area_name || '');
-            const rSlug = vnSlug(ad.region_name || reg.name);
-            const link = aSlug && rSlug ? `https://www.nhatot.com/mua-ban-dat-${aSlug}-${rSlug}/${ad.list_id}.htm` : `https://www.nhatot.com/${ad.list_id}.htm`;
-            if (haveUrls.has(link)) continue;
-            const rawSize = Number(ad.size || 0);
-            const areaM2 = ad.size_unit === 2 ? rawSize * 10000 : rawSize;
-            const priceVnd = Number(ad.price || 0);
-            let ppm2 = areaM2 > 0 && priceVnd > 0 ? Math.round(priceVnd / areaM2) : 0;
-            if (!ppm2 && ad.price_million_per_m2) ppm2 = Math.round(Number(ad.price_million_per_m2) * 1_000_000);
-            if (areaM2 < 10 || areaM2 > 2_000_000 || ppm2 < 20_000 || ppm2 > 3_000_000_000) continue;
-            haveUrls.add(link);
-            const cls = classifyChototLand(ad.subject || '', ad.body || '', ad.land_type, ad.ward_name);
-            inserts.push(
-              env.DB.prepare(
-                'INSERT OR IGNORE INTO listings (id,source,url,title,addr,district,province,province_new,ward,land_type,land_group,area_m2,price_vnd,price_per_m2,price_kind,posted_text,image,kind,collected_at,lat,lng,created,updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-              ).bind(
-                newId(), 'nhatot.com', link, ad.subject || '',
-                [ad.street_name, ad.ward_name, ad.area_name, ad.region_name].filter(Boolean).join(', '),
-                ad.area_name || '', ad.region_name || reg.name, reg.provNew, ad.ward_name || '',
-                cls.code, cls.group, Math.round(areaM2 * 10) / 10, priceVnd, ppm2, 'total',
-                ad.date || '', ad.image || '', 'dat', ts.slice(0, 10),
-                typeof ad.latitude === 'number' ? ad.latitude : null,
-                typeof ad.longitude === 'number' ? ad.longitude : null, ts, ts,
-              ),
-            );
+    // Quét song song từng nhóm 5 vùng (đất ở + đất nông nghiệp/CLN) để hoàn tất trong ~8-12 giây
+    for (let i = 0; i < sweepList.length; i += 5) {
+      const chunk = sweepList.slice(i, i + 5);
+      await Promise.all(
+        chunk.map(async (reg) => {
+          for (const lt of ['1', '4']) {
+            try {
+              const r = await fetch(`https://gateway.chotot.com/v1/public/ad-listing?cg=1040&st=s,k&region_v2=${reg.id}&land_type=${lt}&limit=25`, {
+                headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' },
+              });
+              if (!r.ok) continue;
+              const j = (await r.json()) as { ads?: { list_id?: number; subject?: string; body?: string; price?: number; size?: number; size_unit?: number; price_million_per_m2?: number; land_type?: number; area_name?: string; region_name?: string; ward_name?: string; street_name?: string; date?: string; image?: string; latitude?: number; longitude?: number }[] };
+              for (const ad of j.ads || []) {
+                if (!ad.list_id) continue;
+                const aSlug = vnSlug(ad.area_name || '');
+                const rSlug = vnSlug(ad.region_name || reg.name);
+                const link = aSlug && rSlug ? `https://www.nhatot.com/mua-ban-dat-${aSlug}-${rSlug}/${ad.list_id}.htm` : `https://www.nhatot.com/${ad.list_id}.htm`;
+                if (haveUrls.has(link)) continue;
+                const rawSize = Number(ad.size || 0);
+                const areaM2 = ad.size_unit === 2 ? rawSize * 10000 : rawSize;
+                const priceVnd = Number(ad.price || 0);
+                let ppm2 = areaM2 > 0 && priceVnd > 0 ? Math.round(priceVnd / areaM2) : 0;
+                if (!ppm2 && ad.price_million_per_m2) ppm2 = Math.round(Number(ad.price_million_per_m2) * 1_000_000);
+                if (areaM2 < 10 || areaM2 > 2_000_000 || ppm2 < 20_000 || ppm2 > 3_000_000_000) continue;
+                haveUrls.add(link);
+                const cls = classifyChototLand(ad.subject || '', ad.body || '', ad.land_type, ad.ward_name);
+                const provCanon = canonicalProvince(ad.region_name || reg.name, reg.name);
+                inserts.push(
+                  env.DB.prepare(
+                    'INSERT OR IGNORE INTO listings (id,source,url,title,addr,district,province,province_new,ward,land_type,land_group,area_m2,price_vnd,price_per_m2,price_kind,posted_text,image,kind,collected_at,lat,lng,created,updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                  ).bind(
+                    newId(), 'nhatot.com', link, ad.subject || '',
+                    [ad.street_name, ad.ward_name, ad.area_name, ad.region_name].filter(Boolean).join(', '),
+                    ad.area_name || '', ad.region_name || reg.name, provCanon, ad.ward_name || '',
+                    cls.code, cls.group, Math.round(areaM2 * 10) / 10, priceVnd, ppm2, 'total',
+                    ad.date || '', ad.image || '', 'dat', ts.slice(0, 10),
+                    typeof ad.latitude === 'number' ? ad.latitude : null,
+                    typeof ad.longitude === 'number' ? ad.longitude : null, ts, ts,
+                  ),
+                );
+              }
+            } catch { /* bỏ qua vùng lỗi tạm thời */ }
           }
-        } catch { /* bỏ qua vùng lỗi tạm thời */ }
-      }
+        }),
+      );
     }
 
     for (let i = 0; i < inserts.length; i += 80) {
@@ -1264,7 +1294,7 @@ async function runRadarSweep(env: Env, triggerType: string) {
     const snap = await computeAndSaveSnapshots(env);
     const totalRow = await env.DB.prepare('SELECT COUNT(*) AS n FROM listings').first<{ n: number }>();
     const totalListings = totalRow?.n ?? 0;
-    const summary = `Quét ${CRON_REGIONS.length} tỉnh trọng điểm: +${inserted} tin mới (tổng ${totalListings}), lưu ${snap.snapshots} mốc giá (${snap.changes} khu vực biến động ≥0.5%).`;
+    const summary = `Quét hằng ngày ${sweepList.length} vùng (20 trọng điểm + 10 xoay vòng): +${inserted} tin mới (tổng ${totalListings}), lưu ${snap.snapshots} mốc giá (${snap.changes} khu vực biến động ≥0.5%).`;
     await env.DB.prepare(
       'UPDATE radar_runs SET finished_at=?, new_listings=?, total_listings=?, snapshots_written=?, changes_detected=?, status=?, summary=? WHERE id=?',
     ).bind(nowPB(), inserted, totalListings, snap.snapshots, snap.changes, 'ok', summary, runId).run();
@@ -1322,7 +1352,7 @@ async function radarStatusApi(env: Env): Promise<Response> {
   const snapCount = await env.DB.prepare('SELECT COUNT(*) AS n, MAX(snapshot_date) AS latest FROM price_snapshots').first<{ n: number; latest: string | null }>();
   return json({
     ok: true,
-    schedule: 'Mỗi 5 ngày lúc 09:00 sáng VN (Cron: 0 2 */5 * *)',
+    schedule: 'Hằng ngày lúc 09:00 sáng VN (Cloudflare Cron: 0 2 * * *)',
     snapshots_total: snapCount?.n ?? 0,
     latest_snapshot_date: snapCount?.latest ?? null,
     runs: runs.results || [],
@@ -1434,12 +1464,12 @@ export default {
     return env.ASSETS.fetch(req);
   },
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    // Hằng ngày lúc 09:00 VN: luôn cào tin nóng bất động sản mới nhất
-    ctx.waitUntil(refreshHotNews(env));
-    // Mỗi 5 ngày (ngày 1, 6, 11, 16, 21, 26): chạy thêm Rada quét giá thị trường & lưu snapshot biến động
-    const day = new Date().getUTCDate();
-    if (day % 5 === 1) {
-      ctx.waitUntil(runRadarSweep(env, 'cron-5d'));
-    }
+    // Hằng ngày lúc 09:00 sáng VN (02:00 UTC): vừa cào tin nóng BĐS vừa quét Rada giá đất & lưu snapshot hằng ngày
+    ctx.waitUntil(
+      Promise.all([
+        refreshHotNews(env),
+        runRadarSweep(env, 'cron-daily'),
+      ]),
+    );
   },
 } satisfies ExportedHandler<Env>;

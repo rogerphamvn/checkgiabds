@@ -515,7 +515,7 @@ export default function PriceHistoryChart({
       <div className="flex items-start gap-2 text-mist-400" style={{ fontSize: '11px' }}>
         <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-mist-500" aria-hidden />
         <span>
-          Tính trực tiếp từ tin rao bán thật trong kho dữ liệu theo ngày thu thập (đã loại ngoại lai P2–P98, không nội suy ngày trống). Rada tự động ghi thêm mốc mới mỗi 5 ngày để kéo dài chuỗi lịch sử.
+          Tính trực tiếp từ tin rao bán thật trong kho dữ liệu theo ngày thu thập (đã loại ngoại lai P2–P98, không nội suy ngày trống). Rada tự động quét tin mới &amp; ghi mốc giá hằng ngày lúc 09:00 VN.
         </span>
       </div>
     </div>
