@@ -106,18 +106,18 @@ export default function SuperAdminLiveChat() {
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Mở Live Chat Định Giá Đất"
-          className="fixed bottom-20 md:bottom-5 right-4 md:right-5 z-[600] flex items-center gap-2.5 rounded-full pl-3.5 pr-4 py-2.5 shadow-2xl border border-gold-400/50 transition-transform hover:scale-[1.03] active:scale-[0.98]"
+          className="fixed bottom-[76px] md:bottom-5 right-3 md:right-5 z-[600] flex items-center gap-2 rounded-full p-3 sm:pl-3.5 sm:pr-4 sm:py-2.5 shadow-2xl border border-gold-400/50 transition-transform hover:scale-[1.03] active:scale-[0.98]"
           style={{
             background: 'linear-gradient(135deg, #E8B44A 0%, #C68A1E 100%)',
             color: '#0A100D',
           }}
         >
-          <span className="relative flex h-2.5 w-2.5 shrink-0">
+          <span className="hidden sm:flex relative h-2.5 w-2.5 shrink-0">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-900 opacity-75" />
             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-950" />
           </span>
           <MessageCircle className="w-4 h-4 shrink-0" />
-          <span className="font-display font-bold text-xs sm:text-sm tracking-tight">Live Chat<span className="hidden sm:inline"> Định Giá</span></span>
+          <span className="hidden sm:inline font-display font-bold text-sm tracking-tight">Live Chat Định Giá</span>
         </button>
       )}
 

@@ -318,8 +318,8 @@ export default function AreaDrilldownExplorer({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="num text-mist-500 text-[11px] font-semibold">#{idx + 1}</span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="num text-mist-500 text-[11px] font-semibold shrink-0 whitespace-nowrap">#{idx + 1}</span>
                       <span className={`font-semibold text-sm truncate ${isSelected ? 'text-gold-300' : 'text-mist-50'}`}>
                         {item.name}
                       </span>
@@ -351,7 +351,7 @@ export default function AreaDrilldownExplorer({
                       )}
                     </div>
                     <div className="num text-mist-400 text-[11px] truncate">
-                      Biên độ: {fmtTrM2(item.p10)} – {fmtTrM2(item.p90)} · {item.n_total} tin
+                      {(item.p10 / 1e6).toFixed(1).replace('.', ',')}–{(item.p90 / 1e6).toFixed(1).replace('.', ',')} tr · {item.n_total} tin
                     </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">

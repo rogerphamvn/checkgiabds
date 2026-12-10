@@ -176,7 +176,7 @@ export default function ProvinceTrendTable({ provinces, loading, selectedProvinc
                   <div className="min-w-0">
                     <div className="num font-bold text-gold-400 text-sm">{fmtTrM2(p.median)}</div>
                     <div className="num text-mist-400 text-[11px] truncate">
-                      P25–75: {fmtTrM2(p.p25)} – {fmtTrM2(p.p75)} · {p.n_total.toLocaleString('vi-VN')} tin
+                      {(p.p25 / 1e6).toFixed(1).replace('.', ',')}–{(p.p75 / 1e6).toFixed(1).replace('.', ',')} tr · {p.n_total.toLocaleString('vi-VN')} tin
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
