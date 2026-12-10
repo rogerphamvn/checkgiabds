@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Panel, SectionTitle, Stat, Bar, Empty } from '../components/Panel';
+import EditorialHeroBanner from '../components/EditorialHeroBanner';
 import { formatPerM2 } from '../lib/stats';
 import { loadIndex, loadProvince, type IndexData, type ProvData } from '../lib/market';
 
@@ -63,19 +64,19 @@ export default function Atlas() {
 
   return (
     <div className="space-y-4">
-      <Panel>
-        <SectionTitle
-          kicker="Toàn cảnh thị trường"
-          title="Mặt bằng giá đất theo tỉnh/thành"
-          right={<span className="chip chip-jade">{(index?.n_posts ?? 0).toLocaleString('vi-VN')} tin thật</span>}
-        />
-        <div className="grid gap-2 sm:grid-cols-4">
+      <EditorialHeroBanner
+        imageSrc="/assets/hero-atlas-vietnam.jpg"
+        title="Mặt bằng giá đất theo tỉnh/thành"
+        subtitle="Tổng quan trung vị giá rao bán toàn quốc theo dữ liệu công khai mới nhất, phân tách rõ từng địa phương và nhóm đất."
+        right={<span className="chip chip-jade">{(index?.n_posts ?? 0).toLocaleString('vi-VN')} tin thật</span>}
+      >
+        <div className="grid gap-2.5 sm:grid-cols-4">
           <Stat label="Tin đang dùng" value={(index?.n_posts ?? 0).toLocaleString('vi-VN')} />
           <Stat label="Tỉnh/thành" value={index?.n_province ?? 0} />
           <Stat label="Xã/phường có dữ liệu" value={index?.n_ward ?? 0} />
           <Stat label="Trung vị toàn quốc" value={formatPerM2(nationalMedian)} tone="gold" />
         </div>
-      </Panel>
+      </EditorialHeroBanner>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <Panel>
@@ -90,7 +91,11 @@ export default function Atlas() {
                 <button
                   key={p.slug}
                   onClick={() => setSlug(p.slug)}
-                  className={`w-full text-left p-2 rounded-lg transition ${slug === p.slug ? 'bg-white/10' : 'hover:bg-white/5'}`}
+                  className={`w-full text-left p-2.5 rounded-xl transition-[background-color,transform,box-shadow] duration-200 ${
+                    slug === p.slug
+                      ? 'bg-gold-500/[0.10] ring-1 ring-inset ring-gold-400/35'
+                      : 'hover:bg-white/[0.05] hover:translate-x-[2px]'
+                  }`}
                 >
                   <div className="flex justify-between gap-2 items-baseline">
                     <span className="text-mist-200 truncate" style={{ fontSize: 'var(--fs-small)' }}>{clean(p.name)}</span>

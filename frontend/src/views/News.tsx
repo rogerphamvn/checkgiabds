@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
 import { Newspaper, RefreshCw, ExternalLink, Search, Flame, MapPin, Clock, Loader2 } from 'lucide-react';
-import { Panel, SectionTitle, Empty, Stat } from '../components/Panel';
+import { Panel, Empty, Stat } from '../components/Panel';
+import EditorialHeroBanner from '../components/EditorialHeroBanner';
 import { useAdmin } from '../lib/auth';
 import { authHeaders } from '../lib/session';
 
@@ -93,41 +95,38 @@ export default function News() {
 
   return (
     <div className="space-y-4">
-      <Panel>
-        <SectionTitle
-          kicker="Agent tự động cập nhật hằng ngày · 09:00 VN"
-          title="Tin nóng bất động sản"
-          right={
-            <div className="flex items-center gap-2">
-              {isSuperAdmin && (
-                <button type="button" onClick={triggerRefresh} disabled={syncing} className="btn btn-gold !min-h-[36px] py-1.5 px-3" style={{ fontSize: 'var(--fs-micro)' }}>
-                  {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-                  {syncing ? 'Đang cào tin mới…' : 'Cào tin nóng ngay'}
-                </button>
-              )}
-              <button type="button" onClick={() => load()} className="btn btn-ghost !min-h-[36px] py-1.5 px-3" style={{ fontSize: 'var(--fs-micro)' }}>
-                <RefreshCw className="w-3.5 h-3.5" /> Tải lại
+      <EditorialHeroBanner
+        imageSrc="/assets/hero-news-skyline.jpg"
+        title="Tin nóng bất động sản"
+        subtitle="Tổng hợp hằng ngày từ VnExpress, CafeF, Dân Trí, Thanh Niên và Tuổi Trẻ về bảng giá đất 2026, quy hoạch và hạ tầng."
+        right={
+          <div className="flex items-center gap-2">
+            {isSuperAdmin && (
+              <button type="button" onClick={triggerRefresh} disabled={syncing} className="btn btn-gold !min-h-[38px] py-1.5 px-3.5" style={{ fontSize: 'var(--fs-micro)' }}>
+                {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                {syncing ? 'Đang cào tin mới…' : 'Cào tin nóng ngay'}
               </button>
-            </div>
-          }
-        />
-        <p className="text-mist-300" style={{ fontSize: 'var(--fs-small)' }}>
-          Tổng hợp tin tức thị trường, bảng giá đất 2026, quy hoạch và hạ tầng từ các đầu báo chính thống Việt Nam (VnExpress, CafeF, Dân Trí, Thanh Niên, Tuổi Trẻ). Mỗi bài đều giữ nguyên đường dẫn gốc để kiểm chứng.
-        </p>
-
-        <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
+            )}
+            <button type="button" onClick={() => load()} className="btn btn-ghost !min-h-[38px] py-1.5 px-3" style={{ fontSize: 'var(--fs-micro)' }}>
+              <RefreshCw className="w-3.5 h-3.5" /> Tải lại
+            </button>
+          </div>
+        }
+      >
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           <Stat label="Tổng bài đã lưu" value={total.toLocaleString('vi-VN')} tone="gold" />
           <Stat label="Lịch cào tự động" value="Mỗi ngày · 09:00" sub="Cloudflare Worker Cron" />
           <Stat label="Cập nhật gần nhất" value={latest ? fmtDateTime(latest) : 'Đang chờ đợt đầu'} />
         </div>
-
         {syncMsg && (
           <div className="mt-3 chip chip-jade whitespace-normal text-left">
             <Flame className="w-3.5 h-3.5 shrink-0" /> {syncMsg}
           </div>
         )}
+      </EditorialHeroBanner>
 
-        <div className="mt-4 flex flex-wrap gap-1.5">
+      <Panel className="!p-4">
+        <div className="flex flex-wrap gap-1.5">
           {CATEGORIES.map((c) => (
             <button
               key={c.id}
@@ -173,22 +172,27 @@ export default function News() {
         </Panel>
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
-          {items.map((n) => (
-            <a
+          {items.map((n, i) => (
+            <motion.a
               key={n.id}
               href={n.url}
               target="_blank"
               rel="noreferrer"
-              className="panel p-3.5 flex gap-3.5 hover:border-gold-500/40 transition-colors group"
+              initial={i < 8 ? { opacity: 0, y: 10 } : false}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.28, delay: Math.min(i, 7) * 0.035, ease: [0.22, 1, 0.36, 1] }}
+              className="panel p-3.5 flex gap-3.5 hover:border-gold-500/40 hover:-translate-y-0.5 hover:shadow-[0_18px_36px_-24px_rgba(0,0,0,0.95)] transition-[transform,border-color,box-shadow] duration-200 group"
             >
               {n.image_url ? (
-                <img
-                  src={n.image_url}
-                  alt=""
-                  loading="lazy"
-                  className="w-24 h-24 sm:w-28 sm:h-24 rounded-xl object-cover shrink-0 bg-white/5"
-                  referrerPolicy="no-referrer"
-                />
+                <div className="w-24 h-24 sm:w-28 sm:h-24 rounded-xl overflow-hidden shrink-0 bg-white/5">
+                  <img
+                    src={n.image_url}
+                    alt=""
+                    loading="lazy"
+                    className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.06]"
+                    referrerPolicy="no-referrer"
+                  />
+                </div>
               ) : (
                 <div className="w-20 h-20 rounded-xl bg-white/[0.04] border border-white/[0.06] flex items-center justify-center shrink-0">
                   <Newspaper className="w-6 h-6 text-gold-400/70" />
@@ -221,7 +225,7 @@ export default function News() {
                   </span>
                 </div>
               </div>
-            </a>
+            </motion.a>
           ))}
         </div>
       )}

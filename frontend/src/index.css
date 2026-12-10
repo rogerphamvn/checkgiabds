@@ -294,10 +294,16 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
     display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
     margin: 0 calc(var(--section-px) * -1) 1.15rem;
     padding: 0.72rem var(--section-px);
-    background: rgba(7, 13, 10, 0.78);
+    background: rgba(7, 13, 10, 0.84);
     backdrop-filter: saturate(150%) blur(18px);
     -webkit-backdrop-filter: saturate(150%) blur(18px);
     border-bottom: 1px solid var(--border-subtle);
+  }
+  @media (max-width: 900px) {
+    .topbar {
+      background: rgba(7, 13, 10, 0.94);
+      box-shadow: 0 12px 28px -18px rgba(0, 0, 0, 0.96);
+    }
   }
 
   .mobile-nav {
@@ -584,7 +590,8 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
 }
 
 /* ===================== Bản đồ Leaflet (ngoài @layer) ===================== */
-.leaflet-container { background: #E5ECF0; font-family: 'Be Vietnam Pro', sans-serif; }
+.leaflet-container { background: #E5ECF0; font-family: 'Be Vietnam Pro', sans-serif; isolation: isolate; z-index: 0; }
+.leaflet-top, .leaflet-bottom { z-index: 450 !important; }
 .leaflet-tile { image-rendering: -webkit-optimize-contrast; }
 .leaflet-control-attribution { background: rgba(7, 13, 10, 0.78) !important; color: #728A7F !important; font-size: 10px !important; }
 .leaflet-control-attribution a { color: #98AFA4 !important; }

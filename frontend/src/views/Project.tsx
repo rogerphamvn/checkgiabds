@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Building2, Clapperboard, Download, ExternalLink, Loader2, MapPin, Save, Search, Trash2, Wand2 } from 'lucide-react';
 import { Panel, SectionTitle, Stat, Empty, Banner } from '../components/Panel';
+import EditorialHeroBanner from '../components/EditorialHeroBanner';
 import MapPanel from '../components/MapPanel';
 import { useStore } from '../lib/store';
 import {
@@ -131,21 +132,22 @@ export default function Project() {
 
   return (
     <div className="space-y-4">
-      <Panel>
-        <SectionTitle
-          kicker="Nhập dự án"
-          title="Hồ sơ dự án + video"
-          right={
-            hasAi ? (
-              <span className="chip chip-jade">AI đã nối</span>
-            ) : (
-              <span className="chip">chưa cắm key AI</span>
-            )
-          }
-        />
-        <div className="flex flex-col sm:flex-row gap-2">
+      <EditorialHeroBanner
+        imageSrc="/assets/hero-project-maquette.jpg"
+        title="Hồ sơ dự án & video thẩm định"
+        subtitle="Nhập tên dự án, link Google Maps, toạ độ hoặc trang dự án để dựng nhanh hồ sơ vị trí, đối chiếu giá và xuất video thuyết trình."
+        gridOverlay
+        right={
+          hasAi ? (
+            <span className="chip chip-jade">AI đã nối</span>
+          ) : (
+            <span className="chip">chưa cắm key AI</span>
+          )
+        }
+      >
+        <div className="flex flex-col sm:flex-row gap-2 max-w-3xl">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-mist-400" />
+            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-mist-400" />
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -153,31 +155,28 @@ export default function Project() {
                 if (e.key === 'Enter') analyze();
               }}
               placeholder="Tên dự án · link Google Maps · lat,lng · link trang dự án"
-              className="input w-full pl-9"
+              className="field field-hero w-full pl-10"
             />
           </div>
-          <button onClick={analyze} disabled={busy} className="btn btn-gold px-5 flex items-center justify-center gap-2">
+          <button onClick={analyze} disabled={busy} className="btn btn-gold !min-h-[54px] !rounded-[15px] px-6 flex items-center justify-center gap-2">
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
             {busy ? 'Đang phân tích' : 'Phân tích'}
           </button>
         </div>
-        <div className="mt-2 text-mist-400" style={{ fontSize: 'var(--fs-micro)' }}>
-          Nhận cả 4 dạng. Toạ độ lấy chính xác từ link Maps; phần giá thị trường cắt theo phường/quận của kho tin thật (kho không lưu toạ độ từng tin).
-        </div>
-        {hint && <div className="mt-2 chip chip-jade">{hint}</div>}
+        {hint && <div className="mt-2.5 chip chip-jade">{hint}</div>}
         {err && (
-          <div className="mt-3">
+          <div className="mt-3 max-w-3xl">
             <Banner tone="warn">{err}</Banner>
           </div>
         )}
         {!hasAi && (
-          <div className="mt-3">
+          <div className="mt-3 max-w-3xl">
             <Banner tone="info">
-              Chưa có key AI: hồ sơ vẫn ra <b className="text-mist-50">vị trí + giá thị trường + tin bán</b>. Chủ đầu tư / quy mô / pháp lý anh điền tay bên dưới (hoặc cắm key ở tab Cài đặt để agent tự tra).
+              Chưa có key AI: hồ sơ vẫn ra <b className="text-mist-50">vị trí + giá thị trường + tin bán</b>. Chủ đầu tư / quy mô / pháp lý anh điền tay bên dưới (hoặc cắm key ở tab AI Agent để agent tự tra).
             </Banner>
           </div>
         )}
-      </Panel>
+      </EditorialHeroBanner>
 
       {!profile && (
         <Panel>
@@ -387,7 +386,7 @@ export default function Project() {
         ) : (
           <div className="space-y-2">
             {saved.map((p) => (
-              <div key={p.id} className="flex items-center gap-3 panel-flat px-3 py-2">
+              <div key={p.id} className="flex items-center gap-3 panel-flat px-3.5 py-2.5 hover:border-gold-400/35 hover:-translate-y-[1px] transition-[transform,border-color,background-color] duration-200">
                 <Building2 className="w-4 h-4 text-gold-400 shrink-0" />
                 <button
                   className="flex-1 text-left min-w-0"
