@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowDownRight,
@@ -15,6 +15,8 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { fetchMarketHeatmap, fmtDeltaPct, fmtTrM2, type MarketHeatmapData } from '../lib/analytics';
+
+const ThreeLayerShowcase3D = lazy(() => import('./ThreeLayerShowcase3D'));
 
 type Props = {
   totalListings: number;
@@ -211,25 +213,22 @@ export default function LandingShowcase({
         </div>
       </section>
 
-      {/* 3. KIẾN TRÚC DỮ LIỆU 3 LỚP — NANO BANANA 3 GLASS VISUAL */}
-      <section className="grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] gap-4 items-stretch">
-        <div className="panel overflow-hidden flex flex-col">
-          <div className="relative flex-1 min-h-[260px] bg-black/40">
-            <img
-              src="/assets/landing-zoning-layers.jpg"
-              alt="Kiến trúc dữ liệu địa chính 3 lớp"
-              className="w-full h-full object-cover"
-              loading="lazy"
-            />
-            <div
-              className="absolute inset-0 pointer-events-none"
-              style={{ background: 'linear-gradient(180deg, transparent 55%, rgba(7,13,10,0.92) 100%)' }}
-            />
-            <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between gap-2">
-              <span className="chip chip-gold">3 lớp dữ liệu chồng khớp trực quan</span>
-              <span className="text-mist-300 text-xs">Vệ tinh · Quy hoạch · Lịch sử giá</span>
-            </div>
-          </div>
+      {/* 3. KIẾN TRÚC DỮ LIỆU 3 LỚP — MÔ HÌNH MOTION 3D THREE.JS TƯƠNG TÁC */}
+      <section className="grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4 items-stretch">
+        <div className="panel overflow-hidden flex flex-col !p-0">
+          <Suspense
+            fallback={
+              <div className="relative flex-1 min-h-[360px] bg-black/40">
+                <img
+                  src="/assets/landing-zoning-layers.jpg"
+                  alt="Kiến trúc dữ liệu địa chính 3 lớp"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            }
+          >
+            <ThreeLayerShowcase3D />
+          </Suspense>
         </div>
 
         <div className="grid sm:grid-cols-2 gap-3">
@@ -292,10 +291,9 @@ export default function LandingShowcase({
             <div className="label-xs">Khách vãng lai</div>
             <div className="font-display font-extrabold text-mist-50 text-xl">0đ · Chưa đăng nhập</div>
             <ul className="space-y-1.5 text-mist-300 text-xs">
-              <li>• Xem tự do Tin nóng &amp; Heatmap cấp 34 tỉnh</li>
-              <li>• <b>3 lượt</b> tra cứu định giá / ngày</li>
-              <li>• <b>3 lượt</b> soi thông tin thửa GIS / ngày</li>
-              <li>• <b>2 lượt</b> đào sâu biểu đồ 3 đường / ngày</li>
+              <li>• Xem Trang chủ tổng quan mặt bằng giá chung</li>
+              <li>• <b>3 lượt</b> trải nghiệm nhanh tra cứu toạ độ / ngày</li>
+              <li>• Khoá 5 mục chuyên sâu (Quy hoạch, Bảng giá, Toàn cảnh, Dự án, Tin nóng)</li>
             </ul>
             <button type="button" onClick={onTryGuest} className="btn btn-ghost w-full !min-h-[38px] text-xs mt-2">
               Vào trải nghiệm nhanh

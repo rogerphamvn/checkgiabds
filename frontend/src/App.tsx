@@ -1,10 +1,11 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Compass, Map, Database, Bot, Settings as Cog, LogOut, BarChart3, Layers, Building2, Landmark, ShieldCheck, Sparkles, LogIn, User, Newspaper, Activity, History, Zap } from 'lucide-react';
+import { Compass, Map, Database, Bot, Settings as Cog, LogOut, BarChart3, Layers, Building2, Landmark, ShieldCheck, Sparkles, LogIn, User, Newspaper, Activity, History, Zap, Lock } from 'lucide-react';
 import { DataProvider, useStore } from './lib/store';
 import { AdminProvider, useAdmin } from './lib/auth';
 import { QuotaProvider, useQuota } from './lib/quota';
 import { AdminGate } from './components/AdminGate';
+import MemberGate from './components/MemberGate';
 import { AuthModal } from './components/AuthModal';
 import SuperAdminLiveChat from './components/SuperAdminLiveChat';
 import ChangelogModal from './components/ChangelogModal';
@@ -32,6 +33,7 @@ const Analytics = lazy(() => import('./views/Analytics'));
 
 type Key = 'lookup' | 'project' | 'zoning' | 'market' | 'atlas' | 'news' | 'analytics' | 'land' | 'data' | 'agents' | 'settings';
 const ADMIN_KEYS: Key[] = ['analytics', 'land', 'data', 'agents', 'settings'];
+const MEMBER_KEYS: Key[] = ['project', 'zoning', 'market', 'atlas', 'news'];
 
 const NAV: { key: Key; label: string; short: string; desc: string; icon: typeof Compass; admin?: boolean }[] = [
   { key: 'lookup', label: 'Tra cứu', short: 'Tra cứu', desc: 'Định vị thửa đất, tra giá nhà nước & thị trường', icon: Compass },
@@ -181,7 +183,10 @@ function Shell() {
           />
         )}
         <Icon className="nav-icon" aria-hidden />
-        <span className="truncate relative z-[2]">{n.label}</span>
+        <span className="truncate relative z-[2] flex-1 text-left">{n.label}</span>
+        {!user && MEMBER_KEYS.includes(n.key) && (
+          <Lock className="w-3 h-3 text-mist-500 shrink-0 relative z-[2]" aria-label="Cần đăng nhập" />
+        )}
       </button>
     );
   };
@@ -289,7 +294,7 @@ function Shell() {
               title="Nhật ký cập nhật"
             >
               <History className="w-3 h-3 text-gold-400" aria-hidden />
-              <span className="font-mono text-gold-400 font-semibold">v2.6</span>
+              <span className="font-mono text-gold-400 font-semibold">v2.7</span>
             </button>
             <button
               type="button"
@@ -360,7 +365,7 @@ function Shell() {
               className="chip hidden sm:inline-flex"
               title="Xem Nhật ký cập nhật hệ thống (Changelog)"
             >
-              <History className="w-3 h-3 text-gold-400" aria-hidden /> v2.6
+              <History className="w-3 h-3 text-gold-400" aria-hidden /> v2.7
             </button>
             <span className="chip chip-jade chip-dot" title="Số tin rao bán thật trong kho">
               <span className="num">{nPosts.toLocaleString('vi-VN')}</span> tin
@@ -407,12 +412,12 @@ function Shell() {
               ) : (
                 <Lookup />
               ))}
-              {tab === 'project' && <Project />}
+              {tab === 'project' && (user ? <Project /> : <MemberGate feature="project" />)}
               {tab === 'land' && (isSuperAdmin ? <LandResearch /> : <AdminGate what="bảng giá nhà nước" />)}
-              {tab === 'zoning' && <Zoning />}
-              {tab === 'market' && <Market />}
-              {tab === 'atlas' && <Atlas />}
-              {tab === 'news' && <News />}
+              {tab === 'zoning' && (user ? <Zoning /> : <MemberGate feature="zoning" />)}
+              {tab === 'market' && (user ? <Market /> : <MemberGate feature="market" />)}
+              {tab === 'atlas' && (user ? <Atlas /> : <MemberGate feature="atlas" />)}
+              {tab === 'news' && (user ? <News /> : <MemberGate feature="news" />)}
               {tab === 'analytics' && (isSuperAdmin ? <Analytics /> : <AdminGate what="thống kê Traffic" />)}
               {tab === 'data' && (isSuperAdmin ? <DataVault /> : <AdminGate what="kho bảng giá" />)}
               {tab === 'agents' && (isSuperAdmin ? <Agents /> : <AdminGate what="AI Agent" />)}
@@ -438,7 +443,7 @@ function Shell() {
               }}
               className="hover:text-gold-400 font-mono"
             >
-              Changelog v2.6
+              Changelog v2.7
             </button>
           </div>
         </footer>

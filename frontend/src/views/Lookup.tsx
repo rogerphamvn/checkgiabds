@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { MapPin, Crosshair, Loader2, ExternalLink, Search, Map as MapIcon, Ruler, Layers, Eye, EyeOff, Radio } from 'lucide-react';
+import { MapPin, Crosshair, Loader2, ExternalLink, Search, Map as MapIcon, Ruler, Layers, Eye, EyeOff, Radio, Lock, LogIn } from 'lucide-react';
 import MapPanel, { type OverlayState } from '../components/MapPanel';
 import HeroParallaxStage from '../components/HeroParallaxStage';
 import ZoningLegend from '../components/ZoningLegend';
@@ -94,7 +94,7 @@ function matchLandPrice(
 
 export default function Lookup() {
   const { listings, landPrices, newProvinceOfOld } = useStore();
-  const { user, isSuperAdmin } = useAdmin();
+  const { user, isSuperAdmin, openAuthModal } = useAdmin();
   const { consume } = useQuota();
   const [input, setInput] = useState('');
   const [lon0, setLon0] = useState(105);
@@ -1185,14 +1185,35 @@ export default function Lookup() {
         />
       )}
 
-      {/* Dashboard Tổng quan biến động giá theo khu vực & 34 tỉnh/thành (Treemap + Sparkline Table + Đào sâu 3 đường) */}
-      <MarketPulseDashboard
-        onExploreProvince={(provName) => {
-          setInput(provName);
-          locate(provName);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-      />
+      {/* Dashboard Tổng quan biến động giá theo khu vực & 34 tỉnh/thành (chỉ mở sau khi đăng nhập) */}
+      {user ? (
+        <MarketPulseDashboard
+          onExploreProvince={(provName) => {
+            setInput(provName);
+            locate(provName);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      ) : (
+        <Panel>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1 max-w-2xl">
+              <div className="inline-flex items-center gap-1.5 chip chip-gold !py-0.5 !px-2">
+                <Lock className="w-3 h-3" /> Dành cho thành viên đã đăng nhập (Miễn phí)
+              </div>
+              <h3 className="font-display font-bold text-mist-50" style={{ fontSize: 'var(--fs-heading)' }}>
+                Mở khoá Bản đồ nhiệt 34 tỉnh, 3.675 lớp Quy hoạch &amp; Bảng giá 157.551 đoạn đường
+              </h3>
+              <p className="text-mist-300" style={{ fontSize: 'var(--fs-small)' }}>
+                Bạn đang ở chế độ trải nghiệm nhanh (3 lượt/ngày). Đăng nhập 1 chạm bằng Google (Gmail) để nhận <b>10 lượt/ngày</b> và mở toàn bộ 5 mục chuyên sâu bên trái.
+              </p>
+            </div>
+            <button type="button" onClick={() => openAuthModal('login')} className="btn btn-gold !min-h-[44px] shrink-0">
+              <LogIn className="w-4 h-4" /> Đăng nhập Google miễn phí
+            </button>
+          </div>
+        </Panel>
+      )}
 
       <div className="grid sm:grid-cols-3 gap-3">
         {[
