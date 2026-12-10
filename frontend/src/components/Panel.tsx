@@ -3,20 +3,21 @@ import { Inbox, AlertTriangle, Info, CheckCircle2, RotateCw } from 'lucide-react
 import { formatPct } from '../lib/stats';
 
 export function Panel({ children, className = '', pad = true }: { children: ReactNode; className?: string; pad?: boolean }) {
-  return <div className={`panel ${pad ? 'p-4 sm:p-6' : ''} ${className}`}>{children}</div>;
+  return <div className={`panel ${pad ? 'p-5 sm:p-6' : ''} ${className}`}>{children}</div>;
 }
 
 export function SectionTitle({ kicker, title, right }: { kicker?: string; title: string; right?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 mb-4">
+    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 mb-4">
       <div className="min-w-0">
+        <h2 className="font-display font-bold text-mist-50 tracking-tight" style={{ fontSize: 'var(--fs-heading)' }}>
+          {title}
+        </h2>
         {kicker && (
-          <div className="label-xs mb-1 flex items-center gap-1.5">
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-gold-500" aria-hidden />
+          <p className="text-mist-400 mt-1" style={{ fontSize: 'var(--fs-small)' }}>
             {kicker}
-          </div>
+          </p>
         )}
-        <h2 className="font-display font-bold text-mist-50" style={{ fontSize: 'var(--fs-heading)' }}>{title}</h2>
       </div>
       {right && <div className="shrink-0 max-w-full">{right}</div>}
     </div>
@@ -31,7 +32,7 @@ const TONE_TEXT = {
 } as const;
 
 const TONE_BAR = {
-  default: 'bg-white/10',
+  default: 'bg-white/15',
   gold: 'bg-gold-500',
   jade: 'bg-jade-500',
   clay: 'bg-clay-500',
@@ -39,10 +40,10 @@ const TONE_BAR = {
 
 export function Stat({ label, value, sub, tone = 'default' }: { label: string; value: ReactNode; sub?: ReactNode; tone?: 'default' | 'gold' | 'jade' | 'clay' }) {
   return (
-    <div className="panel-flat relative overflow-hidden p-3.5 sm:p-4 min-w-0">
+    <div className="panel-flat relative overflow-hidden p-3.5 sm:p-4 min-w-0 hover:border-gold-500/30">
       <span className={`absolute left-0 top-3 bottom-3 w-[3px] rounded-r ${TONE_BAR[tone]}`} aria-hidden />
       <div className="label-xs mb-1.5 leading-snug" title={label}>{label}</div>
-      <div className={`num font-semibold leading-tight ${TONE_TEXT[tone]} break-words`} style={{ fontSize: 'clamp(1.05rem, 1.55vw, 1.42rem)' }}>{value}</div>
+      <div className={`num font-semibold leading-tight ${TONE_TEXT[tone]} break-words`} style={{ fontSize: 'clamp(1.08rem, 1.55vw, 1.46rem)' }}>{value}</div>
       {sub && <div className="text-mist-400 mt-1.5 leading-snug" style={{ fontSize: 'var(--fs-micro)' }}>{sub}</div>}
     </div>
   );
@@ -58,7 +59,7 @@ export function Bar({ value, max, tone = '#E8B44A' }: { value: number; max: numb
   const w = max > 0 ? Math.max(3, Math.min(100, (value / max) * 100)) : 0;
   return (
     <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden" role="presentation">
-      <div className="h-full rounded-full transition-all duration-500" style={{ width: `${w}%`, background: tone }} />
+      <div className="h-full rounded-full transition-[width] duration-500 ease-out" style={{ width: `${w}%`, background: tone }} />
     </div>
   );
 }
@@ -115,9 +116,9 @@ export function PanelSkeleton({ rows = 4, stats = 4, label = 'Đang tải…' }:
   return (
     <div className="space-y-4" role="status" aria-live="polite" aria-busy="true">
       <span className="sr-only">{label}</span>
-      <div className="panel p-4 sm:p-6">
-        <Skeleton className="h-3 w-40 mb-3" />
-        <Skeleton className="h-6 w-72 max-w-full mb-5" />
+      <div className="panel p-5 sm:p-6">
+        <Skeleton className="h-5 w-64 max-w-full mb-3" />
+        <Skeleton className="h-3 w-44 mb-5" />
         {stats > 0 && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {Array.from({ length: stats }).map((_, i) => (
@@ -129,7 +130,7 @@ export function PanelSkeleton({ rows = 4, stats = 4, label = 'Đang tải…' }:
           </div>
         )}
       </div>
-      <div className="panel p-4 sm:p-6 space-y-3">
+      <div className="panel p-5 sm:p-6 space-y-3">
         {Array.from({ length: rows }).map((_, i) => (
           <div key={i} className="flex items-center gap-3">
             <Skeleton className="h-9 w-9 rounded-xl shrink-0" />

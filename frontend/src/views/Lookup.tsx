@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MapPin, Crosshair, Loader2, ExternalLink, Search, Map as MapIcon, Ruler, Layers, Eye, EyeOff, Radio } from 'lucide-react';
 import MapPanel, { type OverlayState } from '../components/MapPanel';
+import HeroParallaxStage from '../components/HeroParallaxStage';
 import ZoningLegend from '../components/ZoningLegend';
-import { motion } from 'framer-motion';
 import { Panel, Stat, SectionTitle, Empty, Bar, Banner } from '../components/Panel';
 import AiAnalysis from '../components/AiAnalysis';
 import { useStore } from '../lib/store';
@@ -579,71 +579,61 @@ export default function Lookup() {
   const wardLabel = resolved?.ward || place?.suburb || place?.district || 'Chưa chọn điểm';
 
   return (
-    <div className="space-y-4">
-      <section className="hero-panel p-5 sm:p-8 lg:p-10" aria-labelledby="lookup-hero-title">
-        <div className="hero-grid" aria-hidden />
-        <div className="absolute -top-24 -right-16 h-64 w-64 rounded-full blur-3xl opacity-30 pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(61,220,151,0.55), transparent 70%)' }} aria-hidden />
-        <motion.div
-          className="relative"
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: [0.2, 0.7, 0.2, 1] }}
+    <div className="space-y-5">
+      <HeroParallaxStage>
+        <h1
+          id="lookup-hero-title"
+          className="font-display font-extrabold text-mist-50 max-w-3xl"
+          style={{ fontSize: 'var(--fs-hero)', lineHeight: 1.06, letterSpacing: '-0.035em' }}
         >
-          <div className="flex flex-wrap items-center gap-2 mb-4">
-            <span className="chip chip-gold chip-dot">Toàn quốc · địa chính cũ &amp; mới</span>
-            <span className="chip hidden sm:inline-flex">Thổ cư · Cây lâu năm (CLN) · Nông nghiệp · TMD/SKC</span>
+          Định giá đất chuẩn xác <span className="text-gradient">theo toạ độ.</span>
+        </h1>
+        <p className="text-mist-200 mt-3.5 max-w-xl leading-relaxed" style={{ fontSize: 'var(--fs-body)' }}>
+          Dán <span className="text-gold-400 font-medium">lat,lng</span>, link Google Maps hoặc VN-2000 để đối chiếu ngay bảng giá nhà nước, giá thị trường từng loại đất và lớp quy hoạch.
+        </p>
+
+        <form
+          className="mt-6 grid grid-cols-[1fr_auto] gap-2.5 sm:grid-cols-[1fr_auto_auto] max-w-3xl"
+          role="search"
+          onSubmit={(e) => { e.preventDefault(); locate(); }}
+        >
+          <div className="relative col-span-2 sm:col-span-1">
+            <label htmlFor="lookup-input" className="sr-only">Toạ độ, link Google Maps, VN-2000 hoặc địa chỉ</label>
+            <Search className="w-[18px] h-[18px] absolute left-3.5 top-1/2 -translate-y-1/2 text-mist-400 pointer-events-none" aria-hidden />
+            <input
+              id="lookup-input"
+              className="field field-hero pl-11"
+              placeholder="10.928, 107.479 · link Google Maps · VN-2000 · Xã Xuân Hòa"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              autoComplete="off"
+              inputMode="search"
+            />
           </div>
-          <h1 id="lookup-hero-title" className="font-display font-extrabold tracking-tight text-mist-50" style={{ fontSize: 'var(--fs-hero)', lineHeight: 1.08 }}>
-            Nhập toạ độ. <span className="text-gradient">Ra giá đất.</span>
-          </h1>
-          <p className="text-mist-300 mt-3 max-w-2xl leading-relaxed" style={{ fontSize: 'var(--fs-body)' }}>
-            Dán <span className="text-gold-400 font-medium">lat,lng</span>, link Google Maps, cặp <span className="text-gold-400 font-medium">VN-2000 trên sổ</span> hoặc gõ địa chỉ.
-            Hệ thống xác định xã/phường, tra bảng giá đất nhà nước 2026, giá rao bán xung quanh theo từng loại đất (thổ cư, CLN…) và bật lớp quy hoạch ngay trên Google Map.
-          </p>
-
-          <form
-            className="mt-6 grid grid-cols-[1fr_auto] gap-2.5 sm:grid-cols-[1fr_auto_auto] max-w-4xl"
-            role="search"
-            onSubmit={(e) => { e.preventDefault(); locate(); }}
-          >
-            <div className="relative col-span-2 sm:col-span-1">
-              <label htmlFor="lookup-input" className="sr-only">Toạ độ, link Google Maps, VN-2000 hoặc địa chỉ</label>
-              <Search className="w-[18px] h-[18px] absolute left-3.5 top-1/2 -translate-y-1/2 text-mist-400 pointer-events-none" aria-hidden />
-              <input
-                id="lookup-input"
-                className="field field-hero pl-11"
-                placeholder="10.928, 107.479 · https://maps.app.goo.gl/... · 1234567 587890 · Xã Xuân Hòa, Xuân Lộc"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                autoComplete="off"
-                inputMode="search"
-              />
-            </div>
-            <button type="submit" className="btn btn-gold !min-h-[52px] !rounded-[14px] px-6 text-[0.95rem]" disabled={busy}>
-              {busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Crosshair className="w-4 h-4" aria-hidden />} Định vị
-            </button>
-            <select className="field !min-h-[52px] !rounded-[14px]" value={lon0} onChange={(e) => setLon0(Number(e.target.value))} title="Kinh tuyến trục VN-2000" aria-label="Kinh tuyến trục VN-2000">
-              {MERIDIANS.map((m) => (
-                <option key={m} value={m}>KT trục {m}°</option>
-              ))}
-            </select>
-          </form>
-
-          <div className="mt-4 flex flex-wrap gap-2 items-center">
-            <span className="text-mist-400" style={{ fontSize: 'var(--fs-micro)' }}>Thử nhanh:</span>
-            {EXAMPLES.map((ex) => (
-              <button key={ex.label} type="button" className="chip" onClick={() => { setInput(ex.value); locate(ex.value); }}>
-                <MapPin className="w-3 h-3 text-gold-400" aria-hidden /> {ex.label}
-              </button>
+          <button type="submit" className="btn btn-gold !min-h-[54px] !rounded-[15px] px-6 text-[0.95rem]" disabled={busy}>
+            {busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Crosshair className="w-4 h-4" aria-hidden />} Định vị
+          </button>
+          <select className="field !min-h-[54px] !rounded-[15px] bg-black/60 backdrop-blur-md" value={lon0} onChange={(e) => setLon0(Number(e.target.value))} title="Kinh tuyến trục VN-2000" aria-label="Kinh tuyến trục VN-2000">
+            {MERIDIANS.map((m) => (
+              <option key={m} value={m}>KT trục {m}°</option>
             ))}
+          </select>
+        </form>
+
+        <div className="mt-4 flex flex-wrap gap-2 items-center">
+          <span className="text-mist-400" style={{ fontSize: 'var(--fs-micro)' }}>Thử nhanh:</span>
+          {EXAMPLES.map((ex) => (
+            <button key={ex.label} type="button" className="chip" onClick={() => { setInput(ex.value); locate(ex.value); }}>
+              <MapPin className="w-3 h-3 text-gold-400" aria-hidden /> {ex.label}
+            </button>
+          ))}
+        </div>
+        {note && (
+          <div className="mt-4 max-w-3xl" aria-live="polite">
+            <Banner tone="gold">{note}</Banner>
           </div>
-          {note && (
-            <div className="mt-4 max-w-4xl" aria-live="polite">
-              <Banner tone="gold">{note}</Banner>
-            </div>
-          )}
-        </motion.div>
-      </section>
+        )}
+      </HeroParallaxStage>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
         <Panel pad={false} className="overflow-hidden flex flex-col">

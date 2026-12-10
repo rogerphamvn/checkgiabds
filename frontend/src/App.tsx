@@ -1,10 +1,12 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Compass, Map, Database, Bot, Settings as Cog, LogOut, BarChart3, Layers, Building2, Landmark, ShieldCheck, Sparkles, LogIn, User, Newspaper } from 'lucide-react';
 import { DataProvider, useStore } from './lib/store';
 import { AdminProvider, useAdmin } from './lib/auth';
 import { AdminGate } from './components/AdminGate';
 import { AuthModal } from './components/AuthModal';
 import SuperAdminLiveChat from './components/SuperAdminLiveChat';
+import MotionLayer from './components/MotionLayer';
 import { PanelSkeleton } from './components/Panel';
 import Lookup from './views/Lookup';
 import { loadIndex } from './lib/market';
@@ -118,14 +120,33 @@ function Shell() {
         className="nav-item"
         aria-current={active ? 'page' : undefined}
       >
+        {active && (
+          <motion.span
+            layoutId="sidebar-active-pill"
+            className="absolute inset-0 rounded-[12px] pointer-events-none"
+            style={{
+              background: 'linear-gradient(90deg, rgba(232,180,74,0.16), rgba(232,180,74,0.04))',
+              boxShadow: 'inset 0 0 0 1px rgba(232,180,74,0.24)',
+            }}
+            transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+          />
+        )}
+        {active && (
+          <motion.span
+            layoutId="sidebar-active-bar"
+            className="absolute -left-[0.9rem] top-[20%] bottom-[20%] w-[3px] rounded-r bg-gold-400 pointer-events-none"
+            transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+          />
+        )}
         <Icon className="nav-icon" aria-hidden />
-        <span className="truncate">{n.label}</span>
+        <span className="truncate relative z-[2]">{n.label}</span>
       </button>
     );
   };
 
   return (
     <div className="app-shell">
+      <MotionLayer />
       <a href="#main" className="skip-link">Bỏ qua tới nội dung</a>
 
       <aside className="sidebar" aria-label="Điều hướng chính">
@@ -268,20 +289,28 @@ function Shell() {
           </div>
         </header>
 
-        <div key={tab} className="animate-fade-in">
-          <Suspense fallback={<PanelSkeleton label={`Đang tải ${current.label}…`} />}>
-          {tab === 'lookup' && <Lookup />}
-          {tab === 'project' && <Project />}
-          {tab === 'land' && (isSuperAdmin ? <LandResearch /> : <AdminGate what="bảng giá nhà nước" />)}
-          {tab === 'zoning' && <Zoning />}
-          {tab === 'market' && <Market />}
-          {tab === 'atlas' && <Atlas />}
-          {tab === 'news' && <News />}
-          {tab === 'data' && (isSuperAdmin ? <DataVault /> : <AdminGate what="kho bảng giá" />)}
-          {tab === 'agents' && (isSuperAdmin ? <Agents /> : <AdminGate what="AI Agent" />)}
-          {tab === 'settings' && (isSuperAdmin ? <Settings /> : <AdminGate what="cài đặt hệ thống" />)}
-          </Suspense>
-        </div>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={tab}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <Suspense fallback={<PanelSkeleton label={`Đang tải ${current.label}…`} />}>
+              {tab === 'lookup' && <Lookup />}
+              {tab === 'project' && <Project />}
+              {tab === 'land' && (isSuperAdmin ? <LandResearch /> : <AdminGate what="bảng giá nhà nước" />)}
+              {tab === 'zoning' && <Zoning />}
+              {tab === 'market' && <Market />}
+              {tab === 'atlas' && <Atlas />}
+              {tab === 'news' && <News />}
+              {tab === 'data' && (isSuperAdmin ? <DataVault /> : <AdminGate what="kho bảng giá" />)}
+              {tab === 'agents' && (isSuperAdmin ? <Agents /> : <AdminGate what="AI Agent" />)}
+              {tab === 'settings' && (isSuperAdmin ? <Settings /> : <AdminGate what="cài đặt hệ thống" />)}
+            </Suspense>
+          </motion.div>
+        </AnimatePresence>
       </main>
 
       <nav className="mobile-nav" ref={mobileNavRef} aria-label="Điều hướng (di động)">
@@ -297,8 +326,15 @@ function Shell() {
               aria-current={active ? 'page' : undefined}
               aria-label={n.label}
             >
+              {active && (
+                <motion.span
+                  layoutId="mobile-active-pill"
+                  className="absolute inset-0 rounded-[12px] bg-gold-500/15 border border-gold-400/25 pointer-events-none"
+                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                />
+              )}
               <Icon className="mn-icon" aria-hidden />
-              <span>{n.short}</span>
+              <span className="relative z-[2]">{n.short}</span>
             </button>
           );
         })}
