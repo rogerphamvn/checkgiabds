@@ -11,6 +11,8 @@ import {
 type Props = {
   province?: string;
   district?: string;
+  ward?: string;
+  road?: string;
   initialLandGroup?: string;
   title?: string;
   compact?: boolean;
@@ -33,6 +35,8 @@ const BUCKETS: { key: 'week' | 'day' | 'month'; label: string }[] = [
 export default function PriceHistoryChart({
   province = '',
   district = '',
+  ward = '',
+  road = '',
   initialLandGroup = 'all',
   title,
   compact = false,
@@ -52,7 +56,7 @@ export default function PriceHistoryChart({
     let alive = true;
     setLoading(true);
     setHoverIdx(null);
-    fetchPriceHistory({ province, district, landGroup, bucket })
+    fetchPriceHistory({ province, district, ward, road, landGroup, bucket })
       .then((res) => {
         if (alive) setData(res);
       })
@@ -62,7 +66,7 @@ export default function PriceHistoryChart({
     return () => {
       alive = false;
     };
-  }, [province, district, landGroup, bucket]);
+  }, [province, district, ward, road, landGroup, bucket]);
 
   const points = data?.points || [];
   const summary = data?.summary;

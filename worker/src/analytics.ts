@@ -207,10 +207,51 @@ type RawListingRow = {
   province_new: string | null;
   province: string | null;
   district: string | null;
+  ward?: string | null;
+  addr?: string | null;
   land_group: string | null;
   price_per_m2: number;
   dt: string | null;
 };
+
+function normRoadKey(raw: string): string {
+  return (raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/^(duong|pho|dai lo|quoc lo|tinh lo|hem|ngo|ngach|kiet)\s+/g, '')
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const ADMIN_SEG_RE = /^(phường|phuong|xã|xa|thị trấn|thi tran|quận|quan|huyện|huyen|thị xã|thi xa|thành phố|thanh pho|tỉnh|tinh|tp\.?\s)/i;
+
+/** Tách tên con đường chuẩn hoá từ `addr` dạng "Đường Phan Văn Trị, Phường 10, Quận Gò Vấp, Tp Hồ Chí Minh" */
+function extractRoadName(addr?: string | null, ward?: string | null, district?: string | null, province?: string | null): { key: string; label: string } | null {
+  if (!addr) return null;
+  const segs = addr.split(',').map((s) => s.trim()).filter(Boolean);
+  if (segs.length < 2) return null;
+  let cand = segs[0];
+  // Bỏ số nhà đầu dòng (VD: "123/4A Nguyễn Văn Linh" -> "Nguyễn Văn Linh"), giữ nguyên "Đường Số 5" / "QL1A"
+  if (!/^(đường|duong|phố|pho|ql|quốc lộ|tl|tỉnh lộ|đt|đại lộ|khu|chung cư)/i.test(cand)) {
+    cand = cand.replace(/^(?:số\s+)?\d+[a-zA-Z0-9/\-\.]*\s+/, '').trim();
+  }
+  if (!cand || cand.length < 3 || cand.length > 70) return null;
+  if (/^\d[\d\s/\-\.]*$/.test(cand)) return null;
+  if (ADMIN_SEG_RE.test(cand)) return null;
+
+  const cn = normStr(cand);
+  if (!cn) return null;
+  if (ward && cn === normStr(ward)) return null;
+  if (district && cn === normStr(district)) return null;
+  if (province && cn === normStr(province)) return null;
+
+  const key = normRoadKey(cand);
+  if (!key || key.length < 2) return null;
+  return { key, label: cand };
+}
 
 /**
  * GET /api/price-history
@@ -229,6 +270,8 @@ export async function priceHistoryApi(env: Env, url: URL, req?: Request): Promis
 
   const rawProv = (url.searchParams.get('province') || '').trim();
   const rawDist = (url.searchParams.get('district') || '').trim();
+  const rawWard = (url.searchParams.get('ward') || '').trim();
+  const rawRoad = (url.searchParams.get('road') || '').trim();
   const landGroup = (url.searchParams.get('land_group') || 'all').trim().toLowerCase() || 'all';
   const bucketParam = (url.searchParams.get('bucket') || 'week').trim().toLowerCase();
   const bucket: 'week' | 'day' | 'month' =
@@ -238,16 +281,18 @@ export async function priceHistoryApi(env: Env, url: URL, req?: Request): Promis
     ? canonicalProvince(rawProv)
     : '';
   const targetDistNorm = normStr(rawDist);
+  const targetWardNorm = normStr(rawWard);
+  const targetRoadKey = rawRoad ? normRoadKey(rawRoad) : '';
 
-  // Truy vấn gọn toàn bộ cột cần thiết từ D1 (~25-45ms)
+  // Truy vấn gọn toàn bộ cột cần thiết từ D1 (~25-50ms)
   const res = await env.DB.prepare(
-    `SELECT province_new, province, district, land_group, price_per_m2, substr(collected_at, 1, 10) AS dt
+    `SELECT province_new, province, district, ward, addr, land_group, price_per_m2, substr(collected_at, 1, 10) AS dt
      FROM listings
      WHERE price_per_m2 >= 20000 AND price_per_m2 <= 3000000000 AND collected_at IS NOT NULL AND length(collected_at) >= 10`,
   ).all<RawListingRow>();
 
   const rows = res.results || [];
-  const provFiltered: { price: number; dt: string; ms: number; district: string }[] = [];
+  const provFiltered: { price: number; dt: string; ms: number; district: string; ward: string; roadKey: string }[] = [];
 
   for (const r of rows) {
     if (!matchesGroup(r.land_group, landGroup)) continue;
@@ -259,19 +304,29 @@ export async function priceHistoryApi(env: Env, url: URL, req?: Request): Promis
       const canon = canonicalProvince(r.province_new, r.province);
       if (canon !== targetProv) continue;
     }
-    provFiltered.push({ price: p, dt: r.dt, ms, district: (r.district || '').trim() });
+    const rd = targetRoadKey ? extractRoadName(r.addr, r.ward, r.district, r.province_new || r.province) : null;
+    provFiltered.push({
+      price: p,
+      dt: r.dt,
+      ms,
+      district: (r.district || '').trim(),
+      ward: (r.ward || '').trim(),
+      roadKey: rd?.key || '',
+    });
   }
 
   let activeRows = provFiltered;
   let scopeFallback = false;
   let effectiveDist = '';
+  let effectiveWard = '';
+  let effectiveRoad = '';
 
   if (targetDistNorm) {
     const distRows = provFiltered.filter((x) => {
       const dn = normStr(x.district);
       return dn === targetDistNorm || (dn && (dn.includes(targetDistNorm) || targetDistNorm.includes(dn)));
     });
-    if (distRows.length >= 6) {
+    if (distRows.length >= 4) {
       activeRows = distRows;
       effectiveDist = rawDist;
     } else {
@@ -279,11 +334,31 @@ export async function priceHistoryApi(env: Env, url: URL, req?: Request): Promis
     }
   }
 
-  const scopeLabel = effectiveDist
-    ? `${effectiveDist} · ${shortProvName(targetProv)}`
-    : targetProv
-      ? shortProvName(targetProv)
-      : 'Toàn quốc';
+  if (targetWardNorm) {
+    const wardRows = activeRows.filter((x) => {
+      const wn = normStr(x.ward);
+      return wn === targetWardNorm || (wn && (wn.includes(targetWardNorm) || targetWardNorm.includes(wn)));
+    });
+    if (wardRows.length >= 3) {
+      activeRows = wardRows;
+      effectiveWard = rawWard;
+    } else {
+      scopeFallback = true;
+    }
+  }
+
+  if (targetRoadKey) {
+    const roadRows = activeRows.filter((x) => x.roadKey && x.roadKey === targetRoadKey);
+    if (roadRows.length >= 2) {
+      activeRows = roadRows;
+      effectiveRoad = rawRoad;
+    } else {
+      scopeFallback = true;
+    }
+  }
+
+  const scopeParts = [effectiveRoad, effectiveWard, effectiveDist, targetProv ? shortProvName(targetProv) : ''].filter(Boolean);
+  const scopeLabel = scopeParts.length ? scopeParts.join(' · ') : 'Toàn quốc';
 
   if (!activeRows.length) {
     const emptyRes = jsonCached({
@@ -762,6 +837,268 @@ export async function marketHeatmapApi(env: Env, url: URL, req?: Request): Promi
       spark_spread: natSpreadSpark,
     },
     provinces,
+  });
+
+  if (cache && cacheKey) {
+    try { await cache.put(cacheKey, response.clone()); } catch { /* ignore */ }
+  }
+  return response;
+}
+
+/**
+ * GET /api/area-drilldown?province=...&district=...&ward=...&land_group=all&window=14d
+ * Đào sâu 4 cấp từ 100% dữ liệu thật trong D1:
+ *  - Tỉnh/TP -> Danh sách toàn bộ Quận/Huyện (cũ) kèm xu hướng tăng/giảm & sparkline
+ *  - Quận/Huyện (cũ) -> Danh sách Phường/Xã kèm xu hướng tăng/giảm & sparkline
+ *  - Quận/Huyện hoặc Phường/Xã -> Danh sách Từng con đường kèm mức độ tăng trưởng, biên độ giá (P10–P90, P25–P75), sparkline & đối chiếu giá NN VT1 (tách riêng)
+ */
+export async function areaDrilldownApi(env: Env, url: URL, req?: Request): Promise<Response> {
+  const cache = (caches as unknown as { default?: Cache }).default;
+  const cacheKey = req ? new Request(url.toString(), { method: 'GET' }) : null;
+  if (cache && cacheKey) {
+    const hit = await cache.match(cacheKey);
+    if (hit) return hit;
+  }
+
+  const rawProv = (url.searchParams.get('province') || '').trim();
+  const rawDist = (url.searchParams.get('district') || '').trim();
+  const rawWard = (url.searchParams.get('ward') || '').trim();
+  const landGroup = (url.searchParams.get('land_group') || 'all').trim().toLowerCase() || 'all';
+  const winParam = (url.searchParams.get('window') || '14d').trim().toLowerCase();
+  const winDays = winParam === '7d' ? 7 : winParam === '30d' ? 30 : 14;
+
+  if (!rawProv) {
+    return jsonCached({ ok: false, error: 'Thiếu tham số province' }, 400);
+  }
+  const targetProv = canonicalProvince(rawProv);
+  const targetDistNorm = normStr(rawDist);
+  const targetWardNorm = normStr(rawWard);
+
+  const res = await env.DB.prepare(
+    `SELECT province_new, province, district, ward, addr, land_group, price_per_m2, substr(collected_at, 1, 10) AS dt
+     FROM listings
+     WHERE price_per_m2 >= 20000 AND price_per_m2 <= 3000000000 AND collected_at IS NOT NULL AND length(collected_at) >= 10`,
+  ).all<RawListingRow>();
+
+  type ParsedAreaRow = {
+    district: string;
+    ward: string;
+    roadKey: string;
+    roadLabel: string;
+    price: number;
+    ms: number;
+  };
+  const provRows: ParsedAreaRow[] = [];
+  let maxMs = 0;
+  let minMs = Infinity;
+
+  for (const r of res.results || []) {
+    if (!matchesGroup(r.land_group, landGroup)) continue;
+    const p = Number(r.price_per_m2 || 0);
+    if (p < 20000 || !r.dt) continue;
+    const ms = parseIsoDate(r.dt);
+    if (!Number.isFinite(ms)) continue;
+    const canon = canonicalProvince(r.province_new, r.province);
+    if (canon !== targetProv) continue;
+    if (ms > maxMs) maxMs = ms;
+    if (ms < minMs) minMs = ms;
+    const rd = extractRoadName(r.addr, r.ward, r.district, canon);
+    provRows.push({
+      district: (r.district || '').trim(),
+      ward: (r.ward || '').trim(),
+      roadKey: rd?.key || '',
+      roadLabel: rd?.label || '',
+      price: p,
+      ms,
+    });
+  }
+
+  if (!provRows.length) {
+    return jsonCached({
+      ok: true,
+      province: targetProv,
+      short_province: shortProvName(targetProv),
+      district: rawDist,
+      ward: rawWard,
+      window: `${winDays}d`,
+      land_group: landGroup,
+      recent_period: '',
+      prev_period: '',
+      districts: [],
+      wards: [],
+      roads: [],
+    });
+  }
+
+  const recentStart = maxMs - (winDays - 1) * DAY_MS;
+  const prevStart = winDays === 30 ? minMs : recentStart - winDays * DAY_MS;
+  const SPARK_SPAN = 5 * DAY_MS;
+  const SPARK_BUCKETS = 8;
+  const sparkMeta = Array.from({ length: SPARK_BUCKETS }, (_, i) => {
+    const rev = SPARK_BUCKETS - 1 - i;
+    const endMs = maxMs - rev * SPARK_SPAN;
+    return { idx: i, label: fmtShortDate(endMs) };
+  });
+
+  type GroupAcc = {
+    name: string;
+    parent: string;
+    all: number[];
+    recent: number[];
+    prev: number[];
+    spark: number[][];
+    labelCounts?: Map<string, number>;
+  };
+
+  const addToMap = (
+    map: Map<string, GroupAcc>,
+    key: string,
+    name: string,
+    parent: string,
+    row: ParsedAreaRow,
+    trackBestLabel = false,
+  ) => {
+    let acc = map.get(key);
+    if (!acc) {
+      acc = {
+        name,
+        parent,
+        all: [],
+        recent: [],
+        prev: [],
+        spark: Array.from({ length: SPARK_BUCKETS }, () => []),
+        labelCounts: trackBestLabel ? new Map() : undefined,
+      };
+      map.set(key, acc);
+    }
+    acc.all.push(row.price);
+    if (row.ms >= recentStart) acc.recent.push(row.price);
+    else if (row.ms >= prevStart) acc.prev.push(row.price);
+    const revIdx = Math.floor((maxMs - row.ms) / SPARK_SPAN);
+    if (revIdx >= 0 && revIdx < SPARK_BUCKETS) {
+      acc.spark[SPARK_BUCKETS - 1 - revIdx].push(row.price);
+    }
+    if (acc.labelCounts) {
+      acc.labelCounts.set(name, (acc.labelCounts.get(name) || 0) + 1);
+    }
+  };
+
+  const distMap = new Map<string, GroupAcc>();
+  const wardMap = new Map<string, GroupAcc>();
+  const roadMap = new Map<string, GroupAcc>();
+
+  for (const row of provRows) {
+    if (row.district) {
+      addToMap(distMap, normStr(row.district), row.district, shortProvName(targetProv), row);
+    }
+    const distOk =
+      !targetDistNorm ||
+      (row.district && (normStr(row.district) === targetDistNorm || normStr(row.district).includes(targetDistNorm)));
+    if (!distOk) continue;
+
+    if (row.ward) {
+      const wKey = `${normStr(row.district)}|${normStr(row.ward)}`;
+      addToMap(wardMap, wKey, row.ward, row.district || shortProvName(targetProv), row);
+    }
+
+    const wardOk =
+      !targetWardNorm ||
+      (row.ward && (normStr(row.ward) === targetWardNorm || normStr(row.ward).includes(targetWardNorm)));
+    if (!wardOk) continue;
+
+    if (row.roadKey) {
+      addToMap(roadMap, row.roadKey, row.roadLabel, row.ward || row.district || shortProvName(targetProv), row, true);
+    }
+  }
+
+  // Tra chéo giá Nhà nước VT1 từ `land_prices` cho các tuyến đường đang hiển thị (tách riêng cột, không trộn!)
+  const stateRoadMap = new Map<string, { price: number; land_type: string }>();
+  if (roadMap.size > 0) {
+    try {
+      const shortP = shortProvName(targetProv);
+      const spRes = await env.DB.prepare(
+        `SELECT road, land_type, price_per_m2 FROM land_prices
+         WHERE is_sample = 0 AND price_per_m2 > 0
+           AND (province LIKE ? OR province_old LIKE ?)
+         LIMIT 25000`,
+      )
+        .bind(`%${shortP}%`, `%${shortP}%`)
+        .all<{ road: string; land_type: string; price_per_m2: number }>();
+
+      for (const sr of spRes.results || []) {
+        const rk = normRoadKey(sr.road || '');
+        if (!rk || !roadMap.has(rk)) continue;
+        const isRes = /odt|ont|đất ở/i.test(sr.land_type || '');
+        const existing = stateRoadMap.get(rk);
+        if (!existing || (isRes && !/odt|ont|đất ở/i.test(existing.land_type)) || (isRes && sr.price_per_m2 > existing.price)) {
+          stateRoadMap.set(rk, { price: Number(sr.price_per_m2), land_type: sr.land_type || '' });
+        }
+      }
+    } catch {
+      /* bỏ qua nếu truy vấn bảng giá NN timeout */
+    }
+  }
+
+  const finalize = (map: Map<string, GroupAcc>, withState = false, limit = 80) =>
+    [...map.entries()]
+      .map(([key, acc]) => {
+        // Chọn nhãn đẹp nhất (ưu tiên nhãn có "Đường " hoặc xuất hiện nhiều nhất)
+        let displayName = acc.name;
+        if (acc.labelCounts && acc.labelCounts.size > 1) {
+          let bestCnt = -1;
+          for (const [lbl, cnt] of acc.labelCounts.entries()) {
+            const score = cnt + (/^đường\s/i.test(lbl) ? 0.5 : 0);
+            if (score > bestCnt) {
+              bestCnt = score;
+              displayName = lbl;
+            }
+          }
+        }
+        const st = calcStats(acc.all);
+        const stRec = acc.recent.length >= 3 ? calcStats(acc.recent) : null;
+        const stPrev = acc.prev.length >= 3 ? calcStats(acc.prev) : null;
+        const deltaPct =
+          stRec && stPrev && stPrev.median > 0
+            ? Number((((stRec.median - stPrev.median) / stPrev.median) * 100).toFixed(2))
+            : null;
+        const sparkline = acc.spark
+          .map((vals, i) => (vals.length ? { label: sparkMeta[i].label, median: calcStats(vals).median, n: vals.length } : null))
+          .filter((x): x is { label: string; median: number; n: number } => x !== null);
+        const stateHit = withState ? stateRoadMap.get(key) : undefined;
+        return {
+          name: displayName,
+          parent: acc.parent,
+          n_total: acc.all.length,
+          n_recent: acc.recent.length,
+          n_prev: acc.prev.length,
+          median: st.median,
+          p10: st.p10,
+          p25: st.p25,
+          p75: st.p75,
+          p90: st.p90,
+          delta_pct: deltaPct,
+          thin: acc.all.length < 3,
+          state_price: stateHit?.price ?? null,
+          state_land_type: stateHit?.land_type ?? '',
+          sparkline,
+        };
+      })
+      .sort((a, b) => b.n_total - a.n_total)
+      .slice(0, limit);
+
+  const response = jsonCached({
+    ok: true,
+    province: targetProv,
+    short_province: shortProvName(targetProv),
+    district: rawDist,
+    ward: rawWard,
+    window: `${winDays}d`,
+    land_group: landGroup,
+    recent_period: `${fmtShortDate(recentStart)} – ${fmtShortDate(maxMs)}`,
+    prev_period: `${fmtShortDate(prevStart)} – ${fmtShortDate(recentStart - DAY_MS)}`,
+    districts: finalize(distMap, false, 60),
+    wards: finalize(wardMap, false, 100),
+    roads: finalize(roadMap, true, 120),
   });
 
   if (cache && cacheKey) {

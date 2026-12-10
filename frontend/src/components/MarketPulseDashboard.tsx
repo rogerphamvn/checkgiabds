@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownRight, ArrowUpRight, BarChart3, MapPin, X } from 'lucide-react';
-import { fetchMarketHeatmap, fmtDeltaPct, fmtTrM2, type MarketHeatmapData } from '../lib/analytics';
+import { fetchMarketHeatmap, fmtDeltaPct, type MarketHeatmapData } from '../lib/analytics';
 import { trackEvent } from '../lib/tracker';
 import { useAdmin } from '../lib/auth';
 import { useQuota } from '../lib/quota';
 import MarketHeatmap from './MarketHeatmap';
 import ProvinceTrendTable from './ProvinceTrendTable';
 import PriceHistoryChart from './PriceHistoryChart';
+import AreaDrilldownExplorer from './AreaDrilldownExplorer';
 
 type Props = {
   /** Tỉnh mặc định khi mở (để trống = chỉ mở khung drilldown khi người dùng bấm vào 1 tỉnh) */
@@ -24,6 +25,8 @@ export default function MarketPulseDashboard({ defaultProvince = '', onExplorePr
   const [loading, setLoading] = useState(true);
   const [selectedProvince, setSelectedProvince] = useState(defaultProvince);
   const [selectedDistrict, setSelectedDistrict] = useState('');
+  const [selectedWard, setSelectedWard] = useState('');
+  const [selectedRoad, setSelectedRoad] = useState('');
   const drillRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -51,6 +54,8 @@ export default function MarketPulseDashboard({ defaultProvince = '', onExplorePr
     if (!ok) return;
     setSelectedProvince(provName);
     setSelectedDistrict(distName);
+    setSelectedWard('');
+    setSelectedRoad('');
     trackEvent('heatmap_click', {
       tab: 'atlas',
       target: distName ? `${distName}, ${provName}` : provName,
@@ -88,7 +93,7 @@ export default function MarketPulseDashboard({ defaultProvince = '', onExplorePr
                     <BarChart3 className="w-3.5 h-3.5" aria-hidden /> Đang đào sâu
                   </span>
                   <h3 className="font-display font-bold text-mist-50" style={{ fontSize: 'var(--fs-heading)' }}>
-                    {selectedDistrict ? `${selectedDistrict} · ${activeProv.short_name}` : activeProv.name}
+                    {[selectedRoad, selectedWard, selectedDistrict, activeProv.short_name].filter(Boolean).join(' · ')}
                   </h3>
                   {activeProv.delta_pct !== null && (
                     <span className={`chip num ${activeProv.delta_pct >= 0 ? 'chip-jade' : 'chip-clay'}`}>
@@ -113,6 +118,8 @@ export default function MarketPulseDashboard({ defaultProvince = '', onExplorePr
                     onClick={() => {
                       setSelectedProvince('');
                       setSelectedDistrict('');
+                      setSelectedWard('');
+                      setSelectedRoad('');
                     }}
                     className="btn btn-ghost !min-h-[34px] !py-1 !px-2.5 text-xs"
                     aria-label="Đóng khung đào sâu"
@@ -122,75 +129,36 @@ export default function MarketPulseDashboard({ defaultProvince = '', onExplorePr
                 </div>
               </div>
 
-              {/* Biểu đồ biên độ 3 đường kiểu Batdongsan cho đúng tỉnh/quận vừa bấm */}
+              {/* Biểu đồ biên độ 3 đường kiểu Batdongsan tự động phóng to theo Tỉnh -> Quận -> Phường -> Đường */}
               <PriceHistoryChart
                 province={activeProv.name}
                 district={selectedDistrict}
+                ward={selectedWard}
+                road={selectedRoad}
                 initialLandGroup={landGroup}
                 compact
-                onDistrictClear={() => setSelectedDistrict('')}
+                onDistrictClear={() => {
+                  setSelectedDistrict('');
+                  setSelectedWard('');
+                  setSelectedRoad('');
+                }}
               />
 
-              {/* Danh sách quận/huyện con kèm mức tăng giảm để đào sâu tiếp 1 chạm */}
-              {activeProv.districts.length > 0 && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="label-xs">
-                      Quận / huyện nổi bật tại {activeProv.short_name} · Bấm để xem biểu đồ riêng từng quận
-                    </span>
-                    {selectedDistrict && (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedDistrict('')}
-                        className="text-gold-400 hover:underline text-xs"
-                      >
-                        Xem toàn tỉnh
-                      </button>
-                    )}
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                    {activeProv.districts.slice(0, 8).map((d) => {
-                      const dAct = selectedDistrict === d.name;
-                      return (
-                        <button
-                          key={d.name}
-                          type="button"
-                          onClick={() => setSelectedDistrict(dAct ? '' : d.name)}
-                          className={`panel-flat p-2.5 text-left transition-[border-color,background-color] duration-150 ${
-                            dAct ? '!border-gold-400/60 !bg-gold-500/[0.10]' : 'hover:bg-white/[0.04]'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-mist-100 font-medium truncate" style={{ fontSize: 'var(--fs-micro)' }}>
-                              {d.name}
-                            </span>
-                            {d.delta_pct !== null ? (
-                              <span
-                                className={`num font-semibold shrink-0 ${
-                                  d.delta_pct >= 0.5 ? 'text-jade-400' : d.delta_pct <= -0.5 ? 'text-clay-400' : 'text-gold-400'
-                                }`}
-                                style={{ fontSize: '11px' }}
-                              >
-                                {fmtDeltaPct(d.delta_pct)}
-                              </span>
-                            ) : (
-                              <span className="text-mist-500" style={{ fontSize: '10px' }}>—</span>
-                            )}
-                          </div>
-                          <div className="flex items-baseline justify-between gap-2 mt-1 num">
-                            <span className="text-gold-400 font-semibold" style={{ fontSize: 'var(--fs-small)' }}>
-                              {fmtTrM2(d.median)}
-                            </span>
-                            <span className="text-mist-400" style={{ fontSize: '11px' }}>
-                              {d.n_total.toLocaleString('vi-VN')} tin
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+              {/* Bảng đào sâu 4 cấp: Quận/Huyện (cũ) -> Phường/Xã (mới) -> Từng con đường (biên độ + tăng/giảm + sparkline + giá NN) */}
+              <AreaDrilldownExplorer
+                province={activeProv.name}
+                shortProvince={activeProv.short_name}
+                district={selectedDistrict}
+                ward={selectedWard}
+                road={selectedRoad}
+                landGroup={landGroup}
+                windowKey={windowKey}
+                onChangeScope={({ district: d, ward: w, road: r }) => {
+                  setSelectedDistrict(d);
+                  setSelectedWard(w);
+                  setSelectedRoad(r);
+                }}
+              />
             </div>
           </div>
         )}

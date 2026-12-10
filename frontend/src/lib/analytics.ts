@@ -110,18 +110,56 @@ export type MarketHeatmapData = {
   provinces: HeatmapProvince[];
 };
 
+export type DrillItem = {
+  name: string;
+  parent: string;
+  n_total: number;
+  n_recent: number;
+  n_prev: number;
+  median: number;
+  p10: number;
+  p25: number;
+  p75: number;
+  p90: number;
+  delta_pct: number | null;
+  thin: boolean;
+  state_price?: number | null;
+  state_land_type?: string;
+  sparkline: { label: string; median: number; n: number }[];
+};
+
+export type AreaDrilldownData = {
+  ok: boolean;
+  province: string;
+  short_province: string;
+  district: string;
+  ward: string;
+  window: '7d' | '14d' | '30d';
+  land_group: string;
+  recent_period: string;
+  prev_period: string;
+  districts: DrillItem[];
+  wards: DrillItem[];
+  roads: DrillItem[];
+};
+
 const historyCache = new Map<string, Promise<PriceHistoryData | null>>();
 const heatmapCache = new Map<string, Promise<MarketHeatmapData | null>>();
+const drilldownCache = new Map<string, Promise<AreaDrilldownData | null>>();
 
 export function fetchPriceHistory(params: {
   province?: string;
   district?: string;
+  ward?: string;
+  road?: string;
   landGroup?: string;
   bucket?: 'week' | 'day' | 'month';
 }): Promise<PriceHistoryData | null> {
   const qs = new URLSearchParams();
   if (params.province) qs.set('province', params.province);
   if (params.district) qs.set('district', params.district);
+  if (params.ward) qs.set('ward', params.ward);
+  if (params.road) qs.set('road', params.road);
   qs.set('land_group', params.landGroup || 'all');
   qs.set('bucket', params.bucket || 'week');
   const key = qs.toString();
@@ -131,6 +169,31 @@ export function fetchPriceHistory(params: {
       .then((r) => (r.ok ? (r.json() as Promise<PriceHistoryData>) : null))
       .catch(() => null);
     historyCache.set(key, p);
+  }
+  return p;
+}
+
+export function fetchAreaDrilldown(params: {
+  province: string;
+  district?: string;
+  ward?: string;
+  landGroup?: string;
+  window?: '7d' | '14d' | '30d';
+}): Promise<AreaDrilldownData | null> {
+  const qs = new URLSearchParams({
+    province: params.province,
+    land_group: params.landGroup || 'all',
+    window: params.window || '14d',
+  });
+  if (params.district) qs.set('district', params.district);
+  if (params.ward) qs.set('ward', params.ward);
+  const key = qs.toString();
+  let p = drilldownCache.get(key);
+  if (!p) {
+    p = fetch(`/api/area-drilldown?${key}`)
+      .then((r) => (r.ok ? (r.json() as Promise<AreaDrilldownData>) : null))
+      .catch(() => null);
+    drilldownCache.set(key, p);
   }
   return p;
 }
