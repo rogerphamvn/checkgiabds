@@ -1,15 +1,17 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Compass, Map, Database, Bot, Settings as Cog, LogOut, BarChart3, Layers, Building2, Landmark, ShieldCheck, Sparkles, LogIn, User, Newspaper } from 'lucide-react';
+import { Compass, Map, Database, Bot, Settings as Cog, LogOut, BarChart3, Layers, Building2, Landmark, ShieldCheck, Sparkles, LogIn, User, Newspaper, Activity, History } from 'lucide-react';
 import { DataProvider, useStore } from './lib/store';
 import { AdminProvider, useAdmin } from './lib/auth';
 import { AdminGate } from './components/AdminGate';
 import { AuthModal } from './components/AuthModal';
 import SuperAdminLiveChat from './components/SuperAdminLiveChat';
+import ChangelogModal from './components/ChangelogModal';
 import MotionLayer from './components/MotionLayer';
 import { PanelSkeleton } from './components/Panel';
 import Lookup from './views/Lookup';
 import { loadIndex } from './lib/market';
+import { trackEvent } from './lib/tracker';
 
 // Các view nặng tách chunk riêng (không dùng router — vẫn là SPA 1 trang, chuyển tab bằng state)
 const Market = lazy(() => import('./views/Market'));
@@ -21,9 +23,10 @@ const Zoning = lazy(() => import('./views/Zoning'));
 const Project = lazy(() => import('./views/Project'));
 const LandResearch = lazy(() => import('./views/LandResearch'));
 const News = lazy(() => import('./views/News'));
+const Analytics = lazy(() => import('./views/Analytics'));
 
-type Key = 'lookup' | 'project' | 'zoning' | 'market' | 'atlas' | 'news' | 'land' | 'data' | 'agents' | 'settings';
-const ADMIN_KEYS: Key[] = ['land', 'data', 'agents', 'settings'];
+type Key = 'lookup' | 'project' | 'zoning' | 'market' | 'atlas' | 'news' | 'analytics' | 'land' | 'data' | 'agents' | 'settings';
+const ADMIN_KEYS: Key[] = ['analytics', 'land', 'data', 'agents', 'settings'];
 
 const NAV: { key: Key; label: string; short: string; desc: string; icon: typeof Compass; admin?: boolean }[] = [
   { key: 'lookup', label: 'Tra cứu', short: 'Tra cứu', desc: 'Định vị thửa đất, tra giá nhà nước & thị trường', icon: Compass },
@@ -32,10 +35,11 @@ const NAV: { key: Key; label: string; short: string; desc: string; icon: typeof 
   { key: 'market', label: 'Bảng giá thị trường', short: 'Bảng giá', desc: 'Trung vị giá rao bán theo xã/phường & loại đất', icon: BarChart3 },
   { key: 'atlas', label: 'Toàn cảnh thị trường', short: 'Toàn cảnh', desc: 'Bức tranh giá theo tỉnh/thành trên toàn quốc', icon: Map },
   { key: 'news', label: 'Tin nóng BĐS', short: 'Tin nóng', desc: 'Tin thị trường, quy hoạch & bảng giá đất cập nhật hằng ngày', icon: Newspaper },
+  { key: 'analytics', label: 'Thống kê Traffic', short: 'Traffic', desc: 'Lưu lượng truy cập realtime, mục xem nhiều & hành vi user', icon: Activity, admin: true },
   { key: 'land', label: 'Bảng giá nhà nước', short: 'Giá NN', desc: 'Tra cứu & nạp bảng giá đất theo quyết định', icon: Landmark, admin: true },
   { key: 'data', label: 'Kho bảng giá', short: 'Dữ liệu', desc: 'Quản lý dữ liệu bảng giá đất', icon: Database, admin: true },
   { key: 'agents', label: 'AI Agent & MCP', short: 'AI/MCP', desc: 'Chatbot nội bộ, Google Ultra / Claude / Codex / Treg.to & cổng MCP', icon: Bot, admin: true },
-  { key: 'settings', label: 'Hệ thống', short: 'Cài đặt', desc: 'Trạng thái kho, Rada 5 ngày và cấu hình hệ thống', icon: Cog, admin: true },
+  { key: 'settings', label: 'Hệ thống', short: 'Cài đặt', desc: 'Trạng thái kho, Rada hằng ngày và cấu hình hệ thống', icon: Cog, admin: true },
 ];
 
 function BrandMark({ size = 36 }: { size?: number }) {
@@ -48,9 +52,10 @@ function BrandMark({ size = 36 }: { size?: number }) {
 
 function Shell() {
   const { user, isSuperAdmin, ready, openAuthModal, logout } = useAdmin();
+  const [changelogOpen, setChangelogOpen] = useState(false);
   const [tab, setTabState] = useState<Key>(() => {
     const h = (typeof window !== 'undefined' ? window.location.hash.replace('#', '') : '') as Key;
-    const ok: Key[] = ['lookup', 'project', 'zoning', 'market', 'atlas', 'news', 'land', 'data', 'agents', 'settings'];
+    const ok: Key[] = ['lookup', 'project', 'zoning', 'market', 'atlas', 'news', 'analytics', 'land', 'data', 'agents', 'settings'];
     return ok.includes(h) ? h : 'lookup';
   });
   const setTab = (k: Key) => {
@@ -88,6 +93,13 @@ function Shell() {
       if (typeof window !== 'undefined') window.history.replaceState(null, '', '#lookup');
     }
   }, [ready, isSuperAdmin, tab]);
+
+  // Ghi nhận lượt xem trang (first-party traffic analytics) mỗi khi chuyển tab
+  const roleKey: 'guest' | 'user' | 'super_admin' = isSuperAdmin ? 'super_admin' : user ? 'user' : 'guest';
+  useEffect(() => {
+    if (!ready) return;
+    trackEvent('page_view', { tab, userRole: roleKey });
+  }, [tab, ready, roleKey]);
 
   const { listings, listingsTotal, landPrices, landPricesTotal, settings } = useStore();
   const [staticN, setStaticN] = useState<number | null>(null);
@@ -235,12 +247,28 @@ function Shell() {
             </button>
           )}
 
+          <button
+            type="button"
+            onClick={() => {
+              setChangelogOpen(true);
+              trackEvent('changelog_open', { tab, userRole: roleKey });
+            }}
+            className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.07] text-mist-300 transition-[background-color,border-color] duration-150"
+            style={{ fontSize: '11px' }}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <History className="w-3.5 h-3.5 text-gold-400" aria-hidden />
+              Nhật ký cập nhật
+            </span>
+            <span className="font-mono text-gold-400 font-semibold">v2.5</span>
+          </button>
+
           <div className="flex items-center gap-1.5 text-mist-500 px-1" style={{ fontSize: '11px' }}>
             <span className="relative flex h-2 w-2" aria-hidden>
               <span className="absolute inline-flex h-full w-full rounded-full bg-jade-400 opacity-60 animate-ping" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-jade-400" />
             </span>
-            dữ liệu công khai · cập nhật liên tục
+            dữ liệu thật · tự cập nhật mỗi ngày
           </div>
         </div>
       </aside>
@@ -264,6 +292,17 @@ function Shell() {
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setChangelogOpen(true);
+                trackEvent('changelog_open', { tab, userRole: roleKey });
+              }}
+              className="chip hidden sm:inline-flex"
+              title="Xem Nhật ký cập nhật hệ thống (Changelog)"
+            >
+              <History className="w-3 h-3 text-gold-400" aria-hidden /> v2.5
+            </button>
             <span className="chip chip-jade chip-dot" title="Số tin rao bán thật trong kho">
               <span className="num">{nPosts.toLocaleString('vi-VN')}</span> tin
             </span>
@@ -305,6 +344,7 @@ function Shell() {
               {tab === 'market' && <Market />}
               {tab === 'atlas' && <Atlas />}
               {tab === 'news' && <News />}
+              {tab === 'analytics' && (isSuperAdmin ? <Analytics /> : <AdminGate what="thống kê Traffic" />)}
               {tab === 'data' && (isSuperAdmin ? <DataVault /> : <AdminGate what="kho bảng giá" />)}
               {tab === 'agents' && (isSuperAdmin ? <Agents /> : <AdminGate what="AI Agent" />)}
               {tab === 'settings' && (isSuperAdmin ? <Settings /> : <AdminGate what="cài đặt hệ thống" />)}
@@ -341,6 +381,7 @@ function Shell() {
       </nav>
 
       <AuthModal />
+      <ChangelogModal open={changelogOpen} onClose={() => setChangelogOpen(false)} />
       <SuperAdminLiveChat />
     </div>
   );

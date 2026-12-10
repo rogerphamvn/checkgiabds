@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { BarChart3, ChevronRight, Loader2, ExternalLink, Info, ArrowUpDown, Search, Landmark, Globe } from 'lucide-react';
 import { Panel, Stat, SectionTitle, Empty, Bar, ErrorState, PanelSkeleton } from '../components/Panel';
 import PriceHistoryChart from '../components/PriceHistoryChart';
+import { trackEvent } from '../lib/tracker';
+import { useAdmin } from '../lib/auth';
 
 type Agg = {
   n: number;
@@ -73,6 +75,7 @@ const fold = (s?: string) =>
   (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 
 export default function Market() {
+  const { user, isSuperAdmin } = useAdmin();
   const [index, setIndex] = useState<IndexFile | null>(null);
   const [prov, setProv] = useState('');
   const [pf, setPf] = useState<ProvFile | null>(null);
@@ -134,7 +137,14 @@ export default function Market() {
         if (landType) qs.set('land_type', landType);
         if (group) qs.set('land_group', group);
         const r = await fetch(`/api/search?${qs.toString()}`);
-        if (r.ok) setSrvRes(await r.json());
+        if (r.ok) {
+          setSrvRes(await r.json());
+          trackEvent('market_search', {
+            tab: 'market',
+            target: [qTrim, landType, provMeta?.name].filter(Boolean).join(' · '),
+            userRole: isSuperAdmin ? 'super_admin' : user ? 'user' : 'guest',
+          });
+        }
       } catch {
         setSrvRes(null);
       } finally {

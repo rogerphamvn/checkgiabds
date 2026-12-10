@@ -26,6 +26,13 @@ import {
   testProviderApi,
 } from './hub';
 import { canonicalProvince, marketHeatmapApi, priceHistoryApi } from './analytics';
+import {
+  adminAnalyticsApi,
+  createChangelogApi,
+  deleteChangelogApi,
+  listChangelogApi,
+  trackEventApi,
+} from './telemetry';
 
 export interface Env {
   DB: D1Database;
@@ -1375,6 +1382,8 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === '/api/parcel-info' && m === 'GET') return parcelInfoApi(url);
   if (path === '/api/search' && m === 'GET') return searchAllApi(env, url);
   if (path === '/api/news' && m === 'GET') return listNewsApi(env, url);
+  if (path === '/api/changelog' && m === 'GET') return listChangelogApi(env);
+  if (path === '/api/track' && m === 'POST') return trackEventApi(env, req);
   if (path === '/api/news/refresh' && m === 'POST') {
     const u = await authUser(req, env);
     if (!isAdmin(u, env)) return err(u ? 403 : 401, 'Chỉ Super Admin mới kích hoạt cào tin nóng.');
@@ -1401,6 +1410,10 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (path === '/api/admin/research' && m === 'POST') return runDeepResearchApi(env, req);
     if (path === '/api/admin/chat' && m === 'POST') return adminChatApi(env, req);
     if (path === '/api/admin/chat/history' && m === 'GET') return adminChatHistoryApi(env);
+    if (path === '/api/admin/analytics' && m === 'GET') return adminAnalyticsApi(env, url);
+    if (path === '/api/admin/changelog' && m === 'POST') return createChangelogApi(env, req);
+    const clDel = /^\/api\/admin\/changelog\/([a-z0-9_]+)$/.exec(path);
+    if (clDel && m === 'DELETE') return deleteChangelogApi(env, clDel[1]);
     return err(404, 'Không tìm thấy API quản trị.');
   }
   if (path === '/api/price-trend' && m === 'GET') return priceTrendApi(env, url);

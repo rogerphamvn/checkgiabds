@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownRight, ArrowUpRight, BarChart3, MapPin, X } from 'lucide-react';
 import { fetchMarketHeatmap, fmtDeltaPct, fmtTrM2, type MarketHeatmapData } from '../lib/analytics';
+import { trackEvent } from '../lib/tracker';
+import { useAdmin } from '../lib/auth';
 import MarketHeatmap from './MarketHeatmap';
 import ProvinceTrendTable from './ProvinceTrendTable';
 import PriceHistoryChart from './PriceHistoryChart';
@@ -13,6 +15,7 @@ type Props = {
 };
 
 export default function MarketPulseDashboard({ defaultProvince = '', onExploreProvince }: Props) {
+  const { user, isSuperAdmin } = useAdmin();
   const [landGroup, setLandGroup] = useState('all');
   const [windowKey, setWindowKey] = useState<'7d' | '14d' | '30d'>('14d');
   const [data, setData] = useState<MarketHeatmapData | null>(null);
@@ -44,6 +47,11 @@ export default function MarketPulseDashboard({ defaultProvince = '', onExplorePr
   const handleSelect = (provName: string, distName = '') => {
     setSelectedProvince(provName);
     setSelectedDistrict(distName);
+    trackEvent('heatmap_click', {
+      tab: 'atlas',
+      target: distName ? `${distName}, ${provName}` : provName,
+      userRole: isSuperAdmin ? 'super_admin' : user ? 'user' : 'guest',
+    });
     // Cuộn mượt tới khu vực biểu đồ chi tiết vừa mở
     requestAnimationFrame(() => {
       drillRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });

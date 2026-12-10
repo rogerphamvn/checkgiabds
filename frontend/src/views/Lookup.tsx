@@ -8,6 +8,8 @@ import AiAnalysis from '../components/AiAnalysis';
 import PriceHistoryChart from '../components/PriceHistoryChart';
 import MarketPulseDashboard from '../components/MarketPulseDashboard';
 import { useStore } from '../lib/store';
+import { useAdmin } from '../lib/auth';
+import { trackEvent } from '../lib/tracker';
 import { parseCoordInput, isShortMapsLink, latLngToVn2000, roundCoord, haversine, MERIDIANS, type LatLng } from '../lib/geo';
 import { geocodeAddress, reverseGeocode, expandShortLink, type GeoPlace } from '../lib/geocode';
 import { resolveAddress, findOldDistrict, normalize, normalizeKeepPrefix, type Resolved } from '../lib/admin';
@@ -91,6 +93,7 @@ function matchLandPrice(
 
 export default function Lookup() {
   const { listings, landPrices, newProvinceOfOld } = useStore();
+  const { user, isSuperAdmin } = useAdmin();
   const [input, setInput] = useState('');
   const [lon0, setLon0] = useState(105);
   const [point, setPoint] = useState<LatLng | null>(null);
@@ -197,6 +200,11 @@ export default function Lookup() {
         if (d) r.districtOld = d;
       }
       setResolved(r);
+      trackEvent('search_lookup', {
+        tab: 'lookup',
+        target: [r.ward || geo?.suburb, r.districtOld || geo?.district, r.provinceNew || geo?.state].filter(Boolean).join(', ') || `${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`,
+        userRole: isSuperAdmin ? 'super_admin' : user ? 'user' : 'guest',
+      });
 
       if (!geo && !r.provinceNew) {
         setNote('Không lấy được tên địa chỉ từ toạ độ, vui lòng thử bấm Định vị lại.');
