@@ -113,9 +113,10 @@ export default function LandingShowcase({
               <button
                 type="button"
                 onClick={onLogin}
-                className="btn btn-gold w-full sm:w-auto !min-h-[48px] sm:!min-h-[52px] !px-5 sm:!px-6 !rounded-2xl text-[0.9rem] sm:text-[0.95rem] shadow-[0_12px_36px_rgba(232,180,74,0.28)]"
+                className="btn btn-gold w-full sm:w-auto !min-h-[48px] sm:!min-h-[52px] !px-4 sm:!px-6 !py-2.5 !rounded-2xl !whitespace-normal text-center leading-snug text-[0.88rem] sm:text-[0.95rem] shadow-[0_12px_36px_rgba(232,180,74,0.28)]"
               >
-                <LogIn className="w-4 h-4 shrink-0" /> Đăng nhập Google miễn phí (10 lượt/ngày)
+                <LogIn className="w-4 h-4 shrink-0" />
+                <span>Đăng nhập Google miễn phí (10 lượt/ngày)</span>
               </button>
               <button
                 type="button"
@@ -168,7 +169,7 @@ export default function LandingShowcase({
             </p>
           </div>
           {sum && (
-            <div className="chip chip-gold num">
+            <div className="chip chip-gold num !whitespace-normal text-left leading-snug">
               Trung vị toàn quốc: <b>{fmtTrM2(sum.national_median)}</b> · {sum.up_count} tỉnh tăng / {sum.down_count} tỉnh giảm
             </div>
           )}

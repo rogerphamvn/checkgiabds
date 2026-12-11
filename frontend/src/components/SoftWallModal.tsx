@@ -128,9 +128,10 @@ export default function SoftWallModal() {
                 closeWall();
                 openAuthModal('login');
               }}
-              className="btn btn-gold w-full !min-h-[46px]"
+              className="btn btn-gold w-full !min-h-[46px] !whitespace-normal text-center leading-snug !px-4 !py-2.5"
             >
-              <Sparkles className="w-4 h-4" /> Tiếp tục với Google (Gmail) — Miễn phí
+              <Sparkles className="w-4 h-4 shrink-0" />
+              <span>Tiếp tục với Google (Gmail) — Miễn phí</span>
             </button>
 
             <div className="flex items-center justify-between text-mist-400 pt-1 border-t border-white/[0.07]" style={{ fontSize: '11px' }}>
@@ -170,9 +171,9 @@ export default function SoftWallModal() {
                     className="field w-full"
                   />
                 )}
-                <button type="submit" disabled={wlBusy} className="btn btn-gold w-full !min-h-[44px]">
-                  {wlBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Crown className="w-4 h-4" />}
-                  Đăng ký ưu tiên Gói Pro (tặng 14 ngày)
+                <button type="submit" disabled={wlBusy} className="btn btn-gold w-full !min-h-[44px] !whitespace-normal text-center leading-snug !px-4 !py-2.5">
+                  {wlBusy ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Crown className="w-4 h-4 shrink-0" />}
+                  <span>Đăng ký ưu tiên Gói Pro (tặng 14 ngày)</span>
                 </button>
               </form>
             )}

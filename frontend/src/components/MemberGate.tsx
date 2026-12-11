@@ -86,7 +86,7 @@ export default function MemberGate({ feature }: { feature: GateFeature }) {
   const info = META[feature];
 
   return (
-    <div className="relative rounded-[26px] overflow-hidden border border-gold-400/25 shadow-2xl min-h-[min(70vh,540px)] flex items-center justify-center p-5 sm:p-8">
+    <div className="relative rounded-2xl sm:rounded-[26px] overflow-hidden border border-gold-400/25 shadow-2xl min-h-[min(70vh,540px)] flex items-center justify-center p-3 sm:p-8">
       {info.previewImg && (
         <img
           src={info.previewImg}
@@ -103,16 +103,17 @@ export default function MemberGate({ feature }: { feature: GateFeature }) {
         }}
       />
 
-      <div className="relative z-10 w-full max-w-lg panel p-6 sm:p-7 space-y-5 !border-gold-400/35 shadow-2xl">
-        <div className="flex items-center justify-between gap-2">
-          <span className="chip chip-gold">
-            <Lock className="w-3 h-3" aria-hidden /> {info.badge}
+      <div className="relative z-10 w-full max-w-lg panel p-4 sm:p-7 space-y-4 sm:space-y-5 !border-gold-400/35 shadow-2xl overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="chip chip-gold !whitespace-normal max-w-full text-left leading-snug">
+            <Lock className="w-3 h-3 shrink-0" aria-hidden />
+            <span>{info.badge}</span>
           </span>
-          <span className="chip chip-jade">Miễn phí 100%</span>
+          <span className="chip chip-jade shrink-0">Miễn phí 100%</span>
         </div>
 
         <div>
-          <h2 className="font-display font-extrabold text-mist-50 leading-tight" style={{ fontSize: 'clamp(1.3rem, 2.4vw, 1.7rem)' }}>
+          <h2 className="font-display font-extrabold text-mist-50 leading-tight" style={{ fontSize: 'clamp(1.22rem, 2.4vw, 1.7rem)' }}>
             {info.title}
           </h2>
           <p className="text-mist-300 mt-2 leading-relaxed" style={{ fontSize: 'var(--fs-small)' }}>
@@ -133,21 +134,23 @@ export default function MemberGate({ feature }: { feature: GateFeature }) {
           <button
             type="button"
             onClick={() => openAuthModal('login')}
-            className="btn btn-gold w-full !min-h-[48px] !rounded-2xl text-[0.95rem] shadow-[0_10px_30px_rgba(232,180,74,0.25)]"
+            className="btn btn-gold w-full !min-h-[48px] !rounded-2xl !whitespace-normal text-center leading-snug !px-4 !py-3 text-[0.9rem] sm:text-[0.95rem] shadow-[0_10px_30px_rgba(232,180,74,0.25)]"
           >
-            <LogIn className="w-4 h-4" aria-hidden /> Đăng nhập bằng Google (Gmail) — Mở khoá ngay
+            <LogIn className="w-4 h-4 shrink-0" aria-hidden />
+            <span>Đăng nhập bằng Google (Gmail) — Mở khoá ngay</span>
           </button>
           <button
             type="button"
             onClick={() => openAuthModal('register')}
-            className="btn btn-ghost w-full !min-h-[42px] text-xs"
+            className="btn btn-ghost w-full !min-h-[42px] !whitespace-normal text-center leading-snug !px-3 !py-2 text-xs"
           >
-            <Sparkles className="w-3.5 h-3.5 text-gold-400" aria-hidden /> Chưa có tài khoản? Tạo tài khoản miễn phí trong 15 giây
+            <Sparkles className="w-3.5 h-3.5 text-gold-400 shrink-0" aria-hidden />
+            <span>Chưa có tài khoản? Tạo tài khoản miễn phí trong 15 giây</span>
           </button>
         </div>
 
-        <div className="pt-2 border-t border-white/[0.07] flex items-center justify-center gap-2 text-mist-400" style={{ fontSize: '11px' }}>
-          <ShieldCheck className="w-3.5 h-3.5 text-jade-400 shrink-0" />
+        <div className="pt-2 border-t border-white/[0.07] flex items-start sm:items-center justify-center gap-2 text-mist-400" style={{ fontSize: '11px' }}>
+          <ShieldCheck className="w-3.5 h-3.5 text-jade-400 shrink-0 mt-0.5 sm:mt-0" />
           <span>Không yêu cầu thẻ ngân hàng · Nhận ngay 10 lượt định giá &amp; 15 lượt soi thửa mỗi ngày</span>
         </div>
       </div>
