@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Layers, Plus, Trash2, Eye, EyeOff, MapPin, RefreshCw, ExternalLink,
-  Copy, Check, Compass, Crosshair,
+  Copy, Check, Compass, Crosshair, ChevronDown, ChevronUp,
 } from 'lucide-react';
+import { useAdmin } from '../lib/auth';
 import MapPanel, { type OverlayState } from '../components/MapPanel';
 import ZoningLegend from '../components/ZoningLegend';
 import DataProvenanceBar from '../components/DataProvenanceBar';
@@ -71,6 +72,8 @@ function escapeHtml(s: string): string {
 }
 
 export default function Zoning() {
+  const { isSuperAdmin } = useAdmin();
+  const [showCustomForm, setShowCustomForm] = useState(false);
   const [base, setBase] = useState<BaseKey>('google-roadmap');
   const [reg, setReg] = useState<LayerRegistry>({ version: 1, layers: [], sources: [] });
   const [custom, setCustom] = useState<ZoneLayer[]>(() => loadCustom());
@@ -335,7 +338,8 @@ export default function Zoning() {
         cadence="Rà soát & cập nhật lớp quy hoạch định kỳ hằng tháng"
       />
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_390px] min-w-0 max-w-full">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_390px] lg:items-start min-w-0 max-w-full">
+        <div className="space-y-3 lg:sticky lg:top-[76px] min-w-0 max-w-full">
         <div className="panel p-2 overflow-hidden min-w-0 max-w-full">
           <MapPanel
             center={center}
@@ -355,7 +359,7 @@ export default function Zoning() {
                 return next;
               })
             }
-            height="min(72vh, 720px)"
+            height="min(68vh, 640px)"
             onPick={(p) => inspectPoint(p)}
           />
           <div className="flex flex-wrap items-center gap-2 mt-2 px-1">
@@ -384,6 +388,10 @@ export default function Zoning() {
             </div>
           </div>
           {err && <div className="mt-2 text-clay-300 px-1" style={{ fontSize: 'var(--fs-micro)' }}>{err}</div>}
+        </div>
+        <div className="panel p-3 min-w-0 max-w-full">
+          <ZoningLegend />
+        </div>
         </div>
 
         <div className="space-y-3 min-w-0 max-w-full">
@@ -651,7 +659,7 @@ export default function Zoning() {
                               <div className="min-w-0 flex-1">
                                 <div className="text-mist-100 truncate font-medium" style={{ fontSize: 'var(--fs-small)' }} title={l.name}>{l.name}</div>
                                 <div className="text-mist-400 truncate" style={{ fontSize: 'var(--fs-micro)' }}>
-                                  {l.source ?? 'công khai'}{l.decision_no ? ` · QĐ ${l.decision_no}` : ''}
+                                  {(isSuperAdmin ? l.source : (l.source || '').replace(/guland\.vn/ig, 'Kho QH quốc gia')) || 'Quy hoạch địa phương'}{l.decision_no ? ` · QĐ ${l.decision_no}` : ''}
                                 </div>
                               </div>
                               {l.test_point && (
@@ -697,65 +705,112 @@ export default function Zoning() {
           </div>
 
           <div className="panel p-3.5">
-            <div className="flex items-center gap-2 mb-2">
-              <Plus className="w-4 h-4 text-gold-400" />
-              <div className="label-xs">Thêm lớp quy hoạch riêng</div>
-            </div>
-            <div className="space-y-2 min-w-0">
-              <input className="field w-full min-w-0" placeholder="Tên lớp (VD: QHSDD Phan Thiết 2025)" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 min-w-0">
-                <select className="field w-full min-w-0" value={form.group} onChange={(e) => setForm({ ...form, group: e.target.value as ZoneGroup })}>
-                  {GROUP_ORDER.map((g) => <option key={g} value={g}>{GROUP_LABEL[g]}</option>)}
-                </select>
-                <select className="field w-full min-w-0" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as ZoneLayer['kind'] })}>
-                  <option value="wms">WMS</option>
-                  <option value="xyz">XYZ tile</option>
-                  <option value="arcgis">ArcGIS MapServer</option>
-                  <option value="geojson">GeoJSON</option>
-                </select>
-              </div>
-              <input
-                className="field w-full min-w-0"
-                placeholder={form.kind === 'xyz' ? 'https://host/{z}/{x}/{y}.png' : 'https://host/geoserver/wms  hoặc  /data/qh.geojson'}
-                value={form.url}
-                onChange={(e) => setForm({ ...form, url: e.target.value })}
-              />
-              {form.kind === 'wms' && (
-                <input className="field w-full min-w-0" placeholder="tên layer trong WMS (VD: qh:qhsdd_2025)" value={form.wms_layers} onChange={(e) => setForm({ ...form, wms_layers: e.target.value })} />
-              )}
-              <input className="field w-full min-w-0" placeholder="Nguồn (VD: QĐ 123/QĐ-UBND tỉnh…)" value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} />
-              <button onClick={addLayer} className="btn btn-gold w-full">Thêm lớp</button>
-            </div>
-          </div>
-
-          <div className="panel p-3.5">
-            <div className="label-xs mb-2">Nguồn quy hoạch</div>
-            <ZoningLegend />
-            {(reg.sources ?? []).length > 0 && (
-              <div className="space-y-2 mt-2">
-                {(reg.sources ?? []).map((s: SourceCandidate) => {
-                  const st = STATUS_TEXT[s.status] ?? STATUS_TEXT.planned;
-                  return (
-                    <div key={s.id} className="panel-flat p-2.5">
-                      <div className="flex items-start gap-2">
-                        <div className="min-w-0 flex-1">
-                          <div className="text-mist-100 truncate" style={{ fontSize: 'var(--fs-small)' }}>{s.name}</div>
-                          <div className="text-mist-500" style={{ fontSize: 'var(--fs-micro)' }}>{s.provides}</div>
-                          {s.note && <div className="text-mist-500 mt-0.5" style={{ fontSize: 'var(--fs-micro)' }}>{s.note}</div>}
-                        </div>
-                        <span className={`chip ${st.cls} shrink-0`} style={{ fontSize: 'var(--fs-micro)' }}>{st.label}</span>
-                      </div>
-                      <a href={s.url} target="_blank" rel="noreferrer" className="mt-1.5 inline-flex items-center gap-1 text-gold-400" style={{ fontSize: 'var(--fs-micro)' }}>
-                        <ExternalLink className="w-3 h-3" /> mở nguồn
-                      </a>
-                    </div>
-                  );
-                })}
+            <button
+              type="button"
+              onClick={() => setShowCustomForm((v) => !v)}
+              className="flex items-center gap-2 w-full text-left cursor-pointer"
+            >
+              <Plus className="w-4 h-4 text-gold-400 shrink-0" />
+              <div className="label-xs flex-1">Thêm lớp quy hoạch riêng (WMS / XYZ / GeoJSON)</div>
+              {showCustomForm ? <ChevronUp className="w-4 h-4 text-mist-400" /> : <ChevronDown className="w-4 h-4 text-mist-400" />}
+            </button>
+            {showCustomForm && (
+              <div className="space-y-2 min-w-0 mt-3 pt-2.5 border-t border-white/[0.06]">
+                <input className="field w-full min-w-0" placeholder="Tên lớp (VD: QHSDD Phan Thiết 2025)" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 min-w-0">
+                  <select className="field w-full min-w-0" value={form.group} onChange={(e) => setForm({ ...form, group: e.target.value as ZoneGroup })}>
+                    {GROUP_ORDER.map((g) => <option key={g} value={g}>{GROUP_LABEL[g]}</option>)}
+                  </select>
+                  <select className="field w-full min-w-0" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as ZoneLayer['kind'] })}>
+                    <option value="wms">WMS</option>
+                    <option value="xyz">XYZ tile</option>
+                    <option value="arcgis">ArcGIS MapServer</option>
+                    <option value="geojson">GeoJSON</option>
+                  </select>
+                </div>
+                <input
+                  className="field w-full min-w-0"
+                  placeholder={form.kind === 'xyz' ? 'https://host/{z}/{x}/{y}.png' : 'https://host/geoserver/wms  hoặc  /data/qh.geojson'}
+                  value={form.url}
+                  onChange={(e) => setForm({ ...form, url: e.target.value })}
+                />
+                {form.kind === 'wms' && (
+                  <input className="field w-full min-w-0" placeholder="tên layer trong WMS (VD: qh:qhsdd_2025)" value={form.wms_layers} onChange={(e) => setForm({ ...form, wms_layers: e.target.value })} />
+                )}
+                <input className="field w-full min-w-0" placeholder="Nguồn (VD: QĐ 123/QĐ-UBND tỉnh…)" value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} />
+                <button onClick={addLayer} className="btn btn-gold w-full">Thêm lớp</button>
               </div>
             )}
           </div>
         </div>
       </div>
+
+      {/* KHU VỰC THAM CHIẾU TRÀN CHIỀU NGANG (KHÔNG ĐỂ TRỐNG CỘT TRÁI KHI CUỘN) */}
+      <div className="panel p-4 min-w-0 max-w-full">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <div className="label-xs text-gold-400">Tra cứu nhanh ký hiệu màu đất quy hoạch</div>
+            <div className="text-mist-400 mt-0.5" style={{ fontSize: 'var(--fs-micro)' }}>
+              10 nhóm ký hiệu đất phổ biến trên bản đồ quy hoạch sử dụng đất toàn quốc — bấm vào từng mã để đối chiếu nhanh.
+            </div>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+          {LAND_CODES.map((c) => (
+            <button
+              key={c.code}
+              type="button"
+              onClick={() => pickLandCode(c.code)}
+              className={`panel-flat p-2.5 text-left transition border ${
+                selectedCode === c.code ? 'border-gold-400/60 bg-gold-500/10' : 'border-white/[0.06] hover:border-white/15'
+              }`}
+            >
+              <div className="flex items-center gap-1.5 mb-1">
+                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: c.color }} />
+                <span className="font-mono font-bold text-mist-100" style={{ fontSize: '12px' }}>{c.code}</span>
+              </div>
+              <div className="text-mist-200 font-medium leading-snug" style={{ fontSize: '11.5px' }}>{c.name}</div>
+              <div className="text-mist-500 mt-0.5 leading-snug line-clamp-2" style={{ fontSize: '10.5px' }}>{c.desc}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {(reg.sources ?? []).length > 0 && (
+        <div className="panel p-4 min-w-0 max-w-full">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <div className="label-xs">Nguồn quy hoạch &amp; Cổng GIS công khai</div>
+              <div className="text-mist-400 mt-0.5" style={{ fontSize: 'var(--fs-micro)' }}>
+                Các cổng thông tin quy hoạch và dịch vụ bản đồ địa phương được đối chiếu dữ liệu.
+              </div>
+            </div>
+            <span className="chip" style={{ fontSize: 'var(--fs-micro)' }}>{(reg.sources ?? []).length} nguồn</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {(reg.sources ?? []).map((s: SourceCandidate) => {
+              const st = STATUS_TEXT[s.status] ?? STATUS_TEXT.planned;
+              return (
+                <div key={s.id} className="panel-flat p-3 flex flex-col justify-between gap-2">
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="text-mist-100 font-medium leading-snug" style={{ fontSize: 'var(--fs-small)' }}>{s.name}</div>
+                      <span className={`chip ${st.cls} shrink-0`} style={{ fontSize: '10.5px' }}>{st.label}</span>
+                    </div>
+                    <div className="text-mist-400 mt-1" style={{ fontSize: 'var(--fs-micro)' }}>{s.provides}</div>
+                    {s.note && <div className="text-mist-500 mt-1 leading-snug" style={{ fontSize: '11px' }}>{s.note}</div>}
+                  </div>
+                  {isSuperAdmin && s.url && (
+                    <a href={s.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-gold-400 hover:text-gold-300" style={{ fontSize: 'var(--fs-micro)' }}>
+                      <ExternalLink className="w-3 h-3" /> mở nguồn đối chiếu
+                    </a>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -333,7 +333,7 @@ function Shell() {
               title="Nhật ký cập nhật"
             >
               <History className="w-3 h-3 text-gold-400" aria-hidden />
-              <span className="font-mono text-gold-400 font-semibold">v4.1</span>
+              <span className="font-mono text-gold-400 font-semibold">v4.2</span>
             </button>
             <button
               type="button"
@@ -411,7 +411,7 @@ function Shell() {
               className="chip hidden sm:inline-flex"
               title="Xem Nhật ký cập nhật hệ thống (Changelog)"
             >
-              <History className="w-3 h-3 text-gold-400" aria-hidden /> v4.1
+              <History className="w-3 h-3 text-gold-400" aria-hidden /> v4.2
             </button>
             <span className="chip chip-jade chip-dot hidden sm:inline-flex" title="Số tin rao bán thật trong kho">
               <span className="num">{nPosts.toLocaleString('vi-VN')}</span> tin
@@ -489,7 +489,7 @@ function Shell() {
               }}
               className="hover:text-gold-400 font-mono"
             >
-              Changelog v4.1
+              Changelog v4.2
             </button>
           </div>
         </footer>
