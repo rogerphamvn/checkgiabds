@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { BarChart3, ChevronRight, Loader2, ExternalLink, Info, ArrowUpDown, Search, Landmark, Globe } from 'lucide-react';
 import { Panel, Stat, SectionTitle, Empty, Bar, ErrorState, PanelSkeleton } from '../components/Panel';
 import PriceHistoryChart from '../components/PriceHistoryChart';
+import DataProvenanceBar from '../components/DataProvenanceBar';
 import { trackEvent } from '../lib/tracker';
 import { useAdmin } from '../lib/auth';
+import { useStore } from '../lib/store';
 
 type Agg = {
   n: number;
@@ -79,6 +81,7 @@ const fold = (s?: string) =>
 
 export default function Market() {
   const { user, isSuperAdmin } = useAdmin();
+  const { listingsTotal } = useStore();
   const [index, setIndex] = useState<IndexFile | null>(null);
   const [prov, setProv] = useState('');
   const [pf, setPf] = useState<ProvFile | null>(null);
@@ -288,14 +291,20 @@ export default function Market() {
         <SectionTitle kicker="Dữ liệu thị trường thật · chuẩn hoá đ/m²" title="Bảng giá theo xã/phường & Tra cứu đường / loại đất" />
         <p className="text-mist-300" style={{ fontSize: 'var(--fs-small)' }}>
           Mỗi con số dưới đây là <span className="text-gold-400">trung vị giá rao bán</span> của tin đăng thật trong từng xã/phường,
-          đã bỏ trùng, bỏ giá vô lý, quy về đồng/m². Khi gõ tên đường hoặc mã loại đất (VD: <code className="text-gold-400">ODT</code>, <code className="text-gold-400">Nguyễn Văn Linh</code>, <code className="text-gold-400">Lê Lợi</code>), hệ thống đồng thời tra cả <b>kho 28.500+ tin thị trường</b> và <b>155.000+ đoạn đường bảng giá đất nhà nước</b> (tách 2 thẻ riêng biệt).
+          đã bỏ trùng, loại ngoại lai P2–P98, quy về đồng/m² và tách riêng <b>Đất ở · Nông nghiệp · Nhà phố · Căn hộ</b>. Khi gõ tên đường hoặc mã loại đất (VD: <code className="text-gold-400">ODT</code>, <code className="text-gold-400">Nguyễn Văn Linh</code>, <code className="text-gold-400">Lê Lợi</code>), hệ thống đồng thời tra kho tin thị trường và kho bảng giá đất nhà nước (tách 2 thẻ riêng biệt).
         </p>
         <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <Stat label="Tin đang dùng" value={index.n_posts.toLocaleString('vi-VN')} tone="gold" />
+          <Stat label="Tin rao thực tế" value={(listingsTotal || index.n_posts).toLocaleString('vi-VN')} tone="gold" />
           <Stat label="Xã / phường có dữ liệu" value={index.n_ward.toLocaleString('vi-VN')} />
           <Stat label="Tỉnh / thành" value={index.n_province} />
-          <Stat label="Cập nhật" value={fmtDate(index.generated_at)} sub="nguồn tin đăng công khai" />
+          <Stat label="Cập nhật gần nhất" value={fmtDate(index.generated_at)} sub="tự làm mới mỗi 3 ngày" />
         </div>
+        <DataProvenanceBar
+          className="mt-3"
+          sourceNote="Tổng hợp & đối chiếu từ các sàn bất động sản công khai phổ biến tại Việt Nam, chuẩn hoá đơn giá/m² và lọc tin ảo."
+          updatedAt={fmtDate(index.generated_at)}
+          cadence="Tự động cập nhật mỗi 3 ngày"
+        />
       </Panel>
 
       <Panel>

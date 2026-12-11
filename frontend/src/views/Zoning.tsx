@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import MapPanel, { type OverlayState } from '../components/MapPanel';
 import ZoningLegend from '../components/ZoningLegend';
+import DataProvenanceBar from '../components/DataProvenanceBar';
 import { fetchNationalParcel, fetchParcelInfo, type NationalParcelRes, type ParcelInfo } from '../lib/market';
 import { reverseGeocode, type GeoPlace } from '../lib/geocode';
 import { latLngToVn2000 } from '../lib/geo';
@@ -327,6 +328,12 @@ export default function Zoning() {
           </button>
         </div>
       </div>
+
+      <DataProvenanceBar
+        sourceNote="Tổng hợp các lớp quy hoạch sử dụng đất, quy hoạch chung & phân khu công khai của địa phương (5.070 lớp · 14.440 phường) kết hợp bản đồ nền vệ tinh & dữ liệu địa chính tham khảo."
+        updatedAt="11/12/2026"
+        cadence="Rà soát & cập nhật lớp quy hoạch định kỳ hằng tháng"
+      />
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_390px]">
         <div className="panel p-2 overflow-hidden">

@@ -180,6 +180,7 @@ export function fetchPriceHistory(params: {
   if (params.road) qs.set('road', params.road);
   qs.set('land_group', params.landGroup || 'all');
   qs.set('bucket', params.bucket || 'week');
+  qs.set('_v', '35');
   const key = qs.toString();
   let p = historyCache.get(key);
   if (!p) {
@@ -202,6 +203,7 @@ export function fetchAreaDrilldown(params: {
     province: params.province,
     land_group: params.landGroup || 'all',
     window: params.window || '14d',
+    _v: '35',
   });
   if (params.district) qs.set('district', params.district);
   if (params.ward) qs.set('ward', params.ward);
@@ -223,6 +225,7 @@ export function fetchMarketHeatmap(params: {
   const qs = new URLSearchParams();
   qs.set('land_group', params.landGroup || 'all');
   qs.set('window', params.window || '14d');
+  qs.set('_v', '35');
   const key = qs.toString();
   let p = heatmapCache.get(key);
   if (!p) {

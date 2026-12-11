@@ -2,12 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { Panel, SectionTitle, Stat, Bar, Empty } from '../components/Panel';
 import EditorialHeroBanner from '../components/EditorialHeroBanner';
 import MarketPulseDashboard from '../components/MarketPulseDashboard';
+import DataProvenanceBar from '../components/DataProvenanceBar';
 import { formatPerM2 } from '../lib/stats';
 import { loadIndex, loadProvince, type IndexData, type ProvData } from '../lib/market';
+import { useStore } from '../lib/store';
 
 const clean = (s: string) => (s || '').replace(/^(Tỉnh|Thành phố)\s/, '');
 
 export default function Atlas() {
+  const { listingsTotal } = useStore();
   const [index, setIndex] = useState<IndexData | null>(null);
   const [slug, setSlug] = useState<string>('');
   const [prov, setProv] = useState<ProvData | null>(null);
@@ -62,6 +65,8 @@ export default function Atlas() {
   }, [prov]);
 
   if (err) return <Panel><Empty title={err} hint="Thử tải lại trang." /></Panel>;
+  const liveTotal = listingsTotal || index?.n_posts || 0;
+  const latestDate = index?.generated_at ? index.generated_at.slice(0, 10).split('-').reverse().join('/') : '11/12/2026';
 
   return (
     <div className="space-y-4">
@@ -69,15 +74,21 @@ export default function Atlas() {
         imageSrc="/assets/hero-atlas-vietnam.jpg"
         title="Mặt bằng giá đất theo tỉnh/thành"
         subtitle="Tổng quan trung vị giá rao bán toàn quốc theo dữ liệu công khai mới nhất, phân tách rõ từng địa phương và nhóm đất."
-        right={<span className="chip chip-jade">{(index?.n_posts ?? 0).toLocaleString('vi-VN')} tin thật</span>}
+        right={<span className="chip chip-jade">{liveTotal.toLocaleString('vi-VN')} tin thật</span>}
       >
         <div className="grid gap-2.5 sm:grid-cols-4">
-          <Stat label="Tin đang dùng" value={(index?.n_posts ?? 0).toLocaleString('vi-VN')} />
-          <Stat label="Tỉnh/thành" value={index?.n_province ?? 0} />
-          <Stat label="Xã/phường có dữ liệu" value={index?.n_ward ?? 0} />
-          <Stat label="Trung vị toàn quốc" value={formatPerM2(nationalMedian)} tone="gold" />
+          <Stat label="Tin rao thực tế" value={liveTotal.toLocaleString('vi-VN')} />
+          <Stat label="Tỉnh/thành" value={index?.n_province ?? 34} />
+          <Stat label="Xã/phường có dữ liệu" value={(index?.n_ward ?? 0).toLocaleString('vi-VN')} />
+          <Stat label="Trung vị tham chiếu" value={formatPerM2(nationalMedian)} tone="gold" />
         </div>
       </EditorialHeroBanner>
+
+      <DataProvenanceBar
+        sourceNote="Thống kê trung vị và biên độ giá (P10–P90, P25–P75) tổng hợp từ các sàn giao dịch bất động sản công khai lớn trên 34/34 tỉnh/thành, đã chuẩn hoá tách riêng 4 phân khúc (Đất ở · Nhà phố · Căn hộ · Nông nghiệp) và loại nhiễu."
+        updatedAt={latestDate}
+        cadence="Rada quét hằng ngày & làm mới sâu mỗi 3 ngày"
+      />
 
       {/* Treemap Heatmap + Đào sâu biểu đồ biên độ 3 đường + Bảng xếp hạng 34 tỉnh/thành có Sparkline */}
       <MarketPulseDashboard

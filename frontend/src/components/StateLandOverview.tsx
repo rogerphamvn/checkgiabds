@@ -217,6 +217,7 @@ export default function StateLandOverview({
       land_group: landGroup,
       period,
       province: selectedProvince || 'Thành phố Hồ Chí Minh',
+      _v: '35',
     });
     fetch(`/api/land-prices/overview?${qs.toString()}`)
       .then((r) => (r.ok ? r.json() : null))
