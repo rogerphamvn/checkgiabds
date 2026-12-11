@@ -4,6 +4,7 @@ import {
   fmtDeltaPct,
   fmtTrM2,
   type HeatmapDistrict,
+  type HeatmapGroupStat,
   type HeatmapProvince,
   type MarketHeatmapData,
 } from '../lib/analytics';
@@ -201,7 +202,7 @@ export default function MarketHeatmap({
   onWindowChange,
   onSelect,
 }: Props) {
-  const [showSubDistricts, setShowSubDistricts] = useState(true);
+  const [nestedMode, setNestedMode] = useState<'types' | 'districts' | 'off'>('types');
   const [query, setQuery] = useState('');
   const [hovered, setHovered] = useState<{
     title: string;
@@ -213,7 +214,10 @@ export default function MarketHeatmap({
     n: number;
     nRecent: number;
     nPrev: number;
+    byGroup?: HeatmapGroupStat[];
   } | null>(null);
+  const effectiveNested: 'types' | 'districts' | 'off' =
+    landGroup === 'all' ? nestedMode : nestedMode === 'types' ? 'districts' : nestedMode;
 
   const filteredProvinces = useMemo(() => {
     const list = data?.provinces || [];
@@ -258,24 +262,33 @@ export default function MarketHeatmap({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Toggle hiển thị quận/huyện con */}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={showSubDistricts}
-            onClick={() => setShowSubDistricts((v) => !v)}
-            className={`chip ${showSubDistricts ? 'chip-jade' : ''}`}
-          >
-            <Layers className="w-3.5 h-3.5" aria-hidden />
-            Hiển thị quận/huyện con
-            <span
-              className={`ml-1 inline-flex w-7 h-4 rounded-full p-0.5 transition-[background-color] duration-150 ${
-                showSubDistricts ? 'bg-jade-400/80 justify-end' : 'bg-white/15 justify-start'
+          {/* Chế độ hiển thị ô con trong tỉnh: Loại đất cụ thể / Quận-huyện / Tắt */}
+          <div className="inline-flex rounded-xl p-0.5 bg-white/[0.04] border border-white/[0.08]">
+            {landGroup === 'all' && (
+              <button
+                type="button"
+                onClick={() => setNestedMode('types')}
+                className={`px-2.5 py-1 rounded-[10px] text-xs font-medium inline-flex items-center gap-1 transition-[background-color,color] duration-150 ${
+                  effectiveNested === 'types'
+                    ? 'bg-jade-500/20 text-jade-300 shadow-[inset_0_0_0_1px_rgba(61,220,151,0.35)]'
+                    : 'text-mist-400 hover:text-mist-100'
+                }`}
+              >
+                <Layers className="w-3 h-3" aria-hidden /> Theo loại đất
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setNestedMode(effectiveNested === 'districts' ? 'off' : 'districts')}
+              className={`px-2.5 py-1 rounded-[10px] text-xs font-medium inline-flex items-center gap-1 transition-[background-color,color] duration-150 ${
+                effectiveNested === 'districts'
+                  ? 'bg-jade-500/20 text-jade-300 shadow-[inset_0_0_0_1px_rgba(61,220,151,0.35)]'
+                  : 'text-mist-400 hover:text-mist-100'
               }`}
             >
-              <span className="w-3 h-3 rounded-full bg-forest-950" />
-            </span>
-          </button>
+              <Layers className="w-3 h-3" aria-hidden /> Theo quận/huyện
+            </button>
+          </div>
 
           {/* Chọn cửa sổ thời gian */}
           <div className="inline-flex rounded-xl p-0.5 bg-white/[0.04] border border-white/[0.08]">
@@ -337,6 +350,62 @@ export default function MarketHeatmap({
         </div>
       </div>
 
+      {/* Khi chọn "Tất cả loại đất": hiển thị ngay 4 thẻ tăng/giảm & trung vị theo TỪNG LOẠI ĐẤT CỤ THỂ */}
+      {landGroup === 'all' && sum?.by_group && sum.by_group.length > 0 && (
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="label-xs text-gold-300/90">
+              Cơ cấu &amp; biến động theo từng loại đất cụ thể (bấm thẻ để lọc nhanh)
+            </span>
+            <span className="text-mist-500" style={{ fontSize: '11px' }}>
+              Tách riêng Đất ở · Nhà phố · Căn hộ · Nông nghiệp
+            </span>
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            {sum.by_group.map((g) => {
+              const up = g.delta_pct !== null && g.delta_pct >= 0.5;
+              const down = g.delta_pct !== null && g.delta_pct <= -0.5;
+              return (
+                <button
+                  key={g.key}
+                  type="button"
+                  onClick={() => onLandGroupChange(g.key)}
+                  className="panel-flat p-3 text-left transition hover:bg-white/[0.06] hover:border-gold-400/35 group"
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-mist-100 font-semibold truncate" style={{ fontSize: 'var(--fs-small)' }}>
+                      {g.label}
+                    </span>
+                    <span
+                      className={`num font-bold text-[11px] px-1.5 py-0.5 rounded-md shrink-0 ${
+                        up
+                          ? 'bg-jade-500/20 text-jade-300'
+                          : down
+                            ? 'bg-clay-400/20 text-clay-300'
+                            : 'bg-white/[0.07] text-mist-400'
+                      }`}
+                    >
+                      {g.delta_pct !== null ? fmtDeltaPct(g.delta_pct) : '—'}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                    <span className="num font-display font-extrabold text-gold-400" style={{ fontSize: '1.1rem' }}>
+                      {fmtTrM2(g.median)}
+                    </span>
+                    <span className="num text-mist-400 text-[11px]">
+                      {g.n_total.toLocaleString('vi-VN')} tin ({g.share_pct}%)
+                    </span>
+                  </div>
+                  <div className="mt-1 text-mist-400 num truncate" style={{ fontSize: '11px' }}>
+                    P25–P75: {fmtTrM2(g.p25)} – {fmtTrM2(g.p75)}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Khu vực Treemap Heatmap (Desktop: Squarified Treemap · Mobile: Lưới ô nhiệt 2 cột dễ bấm) */}
       <div className="relative">
         {loading ? (
@@ -380,6 +449,18 @@ export default function MarketHeatmap({
                   <div className="num font-extrabold text-gold-300 text-sm">
                     {fmtTrM2(prov.median)}
                   </div>
+                  {landGroup === 'all' && prov.by_group && prov.by_group.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {prov.by_group.slice(0, 2).map((bg) => (
+                        <span
+                          key={bg.key}
+                          className="text-[10px] num px-1.5 py-0.5 rounded bg-black/30 text-mist-200 truncate max-w-full"
+                        >
+                          {bg.short}: {fmtTrM2(bg.median)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   <div className="flex items-center justify-between text-mist-300/80 num text-[10.5px]">
                     <span>{prov.n_total.toLocaleString('vi-VN')} tin</span>
                     <span>{prov.districts.length} quận ›</span>
@@ -400,8 +481,10 @@ export default function MarketHeatmap({
               const isSelected = selectedProvince === prov.name;
               const isLarge = rect.w >= 20 && rect.h >= 28;
               const isMedium = rect.w >= 13 && rect.h >= 16;
-              const showNested = showSubDistricts && isLarge && prov.districts.length >= 2;
-              const topDistricts: HeatmapDistrict[] = showNested
+              const provGroups = prov.by_group || [];
+              const showNestedTypes = effectiveNested === 'types' && isLarge && provGroups.length >= 2;
+              const showNestedDistricts = effectiveNested === 'districts' && isLarge && prov.districts.length >= 2;
+              const topDistricts: HeatmapDistrict[] = showNestedDistricts
                 ? prov.districts.slice(0, rect.w >= 32 && rect.h >= 42 ? 6 : 4)
                 : [];
 
@@ -438,6 +521,7 @@ export default function MarketHeatmap({
                         n: prov.n_total,
                         nRecent: prov.n_recent,
                         nPrev: prov.n_prev,
+                        byGroup: prov.by_group,
                       })
                     }
                     className={`w-full h-full rounded-xl p-2 flex flex-col justify-between overflow-hidden cursor-pointer select-none transition-[transform,border-color,box-shadow] duration-150 hover:z-10 hover:brightness-110 ${
@@ -466,8 +550,61 @@ export default function MarketHeatmap({
                       )}
                     </div>
 
-                    {/* Ô con quận/huyện bên trong tỉnh lớn (giống Kalodata nested treemap) */}
-                    {showNested ? (
+                    {/* Ô con theo LOẠI ĐẤT CỤ THỂ hoặc QUẬN/HUYỆN bên trong tỉnh lớn */}
+                    {showNestedTypes ? (
+                      <div className="grid grid-cols-2 gap-1.5 my-1.5 flex-1 min-h-0">
+                        {provGroups.slice(0, 4).map((bg) => {
+                          const gtone = heatTone(bg.delta_pct);
+                          return (
+                            <button
+                              key={bg.key}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onSelect(prov.name);
+                                onLandGroupChange(bg.key);
+                              }}
+                              onMouseEnter={(e) => {
+                                e.stopPropagation();
+                                setHovered({
+                                  title: `${bg.label} · ${prov.short_name}`,
+                                  subtitle: `Phân khúc cụ thể (${bg.share_pct}% số tin tỉnh)`,
+                                  median: bg.median,
+                                  p25: bg.p25,
+                                  p75: bg.p75,
+                                  delta: bg.delta_pct,
+                                  n: bg.n_total,
+                                  nRecent: bg.n_recent,
+                                  nPrev: bg.n_prev,
+                                });
+                              }}
+                              className="rounded-lg px-2 py-1 text-left flex flex-col justify-between overflow-hidden transition-[background-color,border-color] duration-150 hover:brightness-125"
+                              style={{
+                                background: gtone.subBg,
+                                border: `1px solid ${gtone.border}`,
+                              }}
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-mist-50 font-semibold truncate" style={{ fontSize: '0.7rem' }}>
+                                  {bg.short}
+                                </span>
+                                <span className="text-mist-400 num shrink-0" style={{ fontSize: '0.62rem' }}>
+                                  {bg.share_pct}%
+                                </span>
+                              </div>
+                              <div className="flex items-baseline justify-between gap-1 mt-0.5">
+                                <span className="num text-gold-300 font-semibold truncate" style={{ fontSize: '0.68rem' }}>
+                                  {fmtTrM2(bg.median)}
+                                </span>
+                                <span className="num font-bold shrink-0" style={{ fontSize: '0.66rem', color: gtone.badge }}>
+                                  {bg.delta_pct !== null ? fmtDeltaPct(bg.delta_pct) : `${bg.n_total}t`}
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : showNestedDistricts ? (
                       <div className="grid grid-cols-2 gap-1.5 my-1.5 flex-1 min-h-0">
                         {topDistricts.map((d) => {
                           const dtone = heatTone(d.delta_pct);
@@ -578,6 +715,30 @@ export default function MarketHeatmap({
                     {hovered.n.toLocaleString('vi-VN')} ({hovered.nRecent} mới / {hovered.nPrev} cũ)
                   </span>
                 </div>
+                {landGroup === 'all' && hovered.byGroup && hovered.byGroup.length > 0 && (
+                  <div className="mt-2 pt-1.5 border-t border-white/10 space-y-1">
+                    <div className="text-mist-400 text-[10px] uppercase tracking-wider">Chi tiết theo loại đất</div>
+                    {hovered.byGroup.map((bg) => (
+                      <div key={bg.key} className="flex items-center justify-between gap-2 text-[11px] num">
+                        <span className="text-mist-200 truncate">{bg.short} ({bg.share_pct}%)</span>
+                        <span className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-gold-300 font-semibold">{fmtTrM2(bg.median)}</span>
+                          <span
+                            className={
+                              bg.delta_pct === null
+                                ? 'text-mist-500'
+                                : bg.delta_pct >= 0
+                                  ? 'text-jade-400 font-semibold'
+                                  : 'text-clay-400 font-semibold'
+                            }
+                          >
+                            {bg.delta_pct !== null ? fmtDeltaPct(bg.delta_pct) : '—'}
+                          </span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="text-gold-400/90 mt-1.5" style={{ fontSize: '10.5px' }}>
                   Bấm để xem biểu đồ biên độ 3 đường &amp; chi tiết quận/huyện →
                 </div>

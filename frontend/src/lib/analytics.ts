@@ -54,6 +54,20 @@ export type HeatmapDistrict = {
   delta_pct: number | null;
 };
 
+export type HeatmapGroupStat = {
+  key: 'o' | 'nha' | 'can_ho' | 'nn';
+  label: string;
+  short: string;
+  n_total: number;
+  n_recent: number;
+  n_prev: number;
+  share_pct: number;
+  median: number;
+  p25: number;
+  p75: number;
+  delta_pct: number | null;
+};
+
 export type HeatmapProvince = {
   name: string;
   short_name: string;
@@ -74,6 +88,7 @@ export type HeatmapProvince = {
   n_o: number;
   median_nn: number | null;
   n_nn: number;
+  by_group?: HeatmapGroupStat[];
   sparkline: { label: string; median: number; n: number }[];
   districts: HeatmapDistrict[];
 };
@@ -93,6 +108,7 @@ export type HeatmapSummary = {
   flat_count: number;
   insufficient_count: number;
   spread_ratio: number;
+  by_group?: HeatmapGroupStat[];
   spark_price: { label: string; value: number }[];
   spark_volume: { label: string; value: number }[];
   spark_spread: { label: string; value: number }[];

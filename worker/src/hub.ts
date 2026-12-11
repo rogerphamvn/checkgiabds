@@ -318,7 +318,7 @@ export async function landPricesLookupApi(env: HubEnv, url: URL, isSuperAdmin = 
   const whereSql = where.join(' AND ');
   const offset = (page - 1) * limit;
 
-  const [itemsRes, aggRes, samplePricesRes] = await Promise.all([
+  const [itemsRes, aggRes] = await Promise.all([
     env.DB.prepare(
       `SELECT id, province, province_old, district_old, ward, road, segment, land_type, price_per_m2, decision_no, effective_date, source_url, note
        FROM land_prices WHERE ${whereSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?`,
@@ -332,21 +332,56 @@ export async function landPricesLookupApi(env: HubEnv, url: URL, isSuperAdmin = 
     )
       .bind(...params)
       .first<{ n: number; max_p: number | null; min_p: number | null; n_2026: number | null }>(),
-    // Lấy mẫu tối đa 2.000 giá để tính trung vị & P25-P75 nhanh (không kéo cả 46k dòng lên RAM)
-    env.DB.prepare(`SELECT price_per_m2 FROM land_prices WHERE ${whereSql} ORDER BY price_per_m2 ASC LIMIT 2000`)
-      .bind(...params)
-      .all<{ price_per_m2: number }>(),
   ]);
 
   const total = Number(aggRes?.n || 0);
-  const sortedPrices = (samplePricesRes.results || []).map((r) => Number(r.price_per_m2 || 0)).filter((v) => v > 0);
-  // Nếu tổng > 2000 thì median/p25/p75 tính trên trang + ghi nhận rõ max/min toàn vùng
-  const medianPrice = total <= 2000 && sortedPrices.length
-    ? percentile(sortedPrices, 0.5)
-    : (() => {
-        const pagePrices = (itemsRes.results || []).map((r) => Number(r.price_per_m2 || 0)).filter((v) => v > 0).sort((a, b) => a - b);
-        return pagePrices.length ? percentile(pagePrices, 0.5) : 0;
-      })();
+  // Tính TRUNG VỊ & P25-P75 CHÍNH XÁC 100% (tuyệt đối không lấy trung vị từ trang 1 đã sắp xếp giảm dần!)
+  let medianPrice = 0;
+  let p25Price = 0;
+  let p75Price = 0;
+  if (total > 0) {
+    // Nếu tra toàn tỉnh không có từ khoá & không lọc mã đơn lẻ -> đọc tức thì từ bảng tổng hợp chính xác (1 row read!)
+    if (!q && !rawLt) {
+      try {
+        const sumHit = await env.DB.prepare(
+          `SELECT median_price, p25, p75 FROM land_price_summary
+           WHERE area_level = 'province' AND province = ? AND period = ? AND land_group = 'all' LIMIT 1`,
+        )
+          .bind(canonProv, period)
+          .first<{ median_price: number; p25: number; p75: number }>();
+        if (sumHit && sumHit.median_price > 0) {
+          medianPrice = sumHit.median_price;
+          p25Price = sumHit.p25 || 0;
+          p75Price = sumHit.p75 || 0;
+        }
+      } catch {
+        /* fallback SQL percentile */
+      }
+    }
+    if (!medianPrice) {
+      const off50 = Math.max(0, Math.floor((total - 1) * 0.5));
+      const off25 = Math.max(0, Math.floor((total - 1) * 0.25));
+      const off75 = Math.max(0, Math.floor((total - 1) * 0.75));
+      const [r50, r25, r75] = await Promise.all([
+        env.DB.prepare(`SELECT price_per_m2 FROM land_prices WHERE ${whereSql} ORDER BY price_per_m2 ASC LIMIT 1 OFFSET ?`)
+          .bind(...params, off50)
+          .first<{ price_per_m2: number }>(),
+        total >= 4
+          ? env.DB.prepare(`SELECT price_per_m2 FROM land_prices WHERE ${whereSql} ORDER BY price_per_m2 ASC LIMIT 1 OFFSET ?`)
+              .bind(...params, off25)
+              .first<{ price_per_m2: number }>()
+          : Promise.resolve(null),
+        total >= 4
+          ? env.DB.prepare(`SELECT price_per_m2 FROM land_prices WHERE ${whereSql} ORDER BY price_per_m2 ASC LIMIT 1 OFFSET ?`)
+              .bind(...params, off75)
+              .first<{ price_per_m2: number }>()
+          : Promise.resolve(null),
+      ]);
+      medianPrice = Number(r50?.price_per_m2 || 0);
+      p25Price = Number(r25?.price_per_m2 || 0);
+      p75Price = Number(r75?.price_per_m2 || 0);
+    }
+  }
 
   const payload = {
     ok: true,
@@ -366,8 +401,8 @@ export async function landPricesLookupApi(env: HubEnv, url: URL, isSuperAdmin = 
       max_price: Number(aggRes?.max_p || 0),
       min_price: Number(aggRes?.min_p || 0),
       median_price: Math.round(medianPrice),
-      p25_price: total <= 2000 && sortedPrices.length ? Math.round(percentile(sortedPrices, 0.25)) : 0,
-      p75_price: total <= 2000 && sortedPrices.length ? Math.round(percentile(sortedPrices, 0.75)) : 0,
+      p25_price: Math.round(p25Price),
+      p75_price: Math.round(p75Price),
     },
     items: (itemsRes.results || []).map((row) => {
       if (isSuperAdmin) return row;

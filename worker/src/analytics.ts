@@ -673,6 +673,11 @@ export async function marketHeatmapApi(env: Env, url: URL, req?: Request): Promi
     return { idx: i, endMs, startMs, label: fmtShortDate(endMs) };
   });
 
+  type GroupAcc = {
+    all: number[];
+    recent: number[];
+    prev: number[];
+  };
   type DistAcc = {
     all: number[];
     recent: number[];
@@ -686,11 +691,52 @@ export async function marketHeatmapApi(env: Env, url: URL, req?: Request): Promi
     o: number[];
     nn: number[];
     nha: number[];
+    byGroup: Record<'o' | 'nha' | 'can_ho' | 'nn', GroupAcc>;
     spark: number[][];
     districts: Map<string, DistAcc>;
   };
 
+  const makeGroupAcc = (): Record<'o' | 'nha' | 'can_ho' | 'nn', GroupAcc> => ({
+    o: { all: [], recent: [], prev: [] },
+    nha: { all: [], recent: [], prev: [] },
+    can_ho: { all: [], recent: [], prev: [] },
+    nn: { all: [], recent: [], prev: [] },
+  });
+
+  const GROUP_META: { key: 'o' | 'nha' | 'can_ho' | 'nn'; label: string; short: string }[] = [
+    { key: 'o', label: 'Đất ở (ODT/ONT)', short: 'Đất ở' },
+    { key: 'nha', label: 'Nhà phố / Biệt thự', short: 'Nhà phố' },
+    { key: 'can_ho', label: 'Căn hộ chung cư', short: 'Căn hộ' },
+    { key: 'nn', label: 'Nông nghiệp (CLN)', short: 'Nông nghiệp' },
+  ];
+
+  const summarizeGroups = (acc: Record<'o' | 'nha' | 'can_ho' | 'nn', GroupAcc>, grandTotal: number) =>
+    GROUP_META.map((m) => {
+      const g = acc[m.key];
+      const st = calcStats(g.all);
+      const stR = g.recent.length >= 3 ? calcStats(g.recent) : null;
+      const stP = g.prev.length >= 3 ? calcStats(g.prev) : null;
+      const delta =
+        stR && stP && stP.median > 0
+          ? Number((((stR.median - stP.median) / stP.median) * 100).toFixed(2))
+          : null;
+      return {
+        key: m.key,
+        label: m.label,
+        short: m.short,
+        n_total: g.all.length,
+        n_recent: g.recent.length,
+        n_prev: g.prev.length,
+        share_pct: grandTotal > 0 ? Number(((g.all.length / grandTotal) * 100).toFixed(1)) : 0,
+        median: st.median,
+        p25: st.p25,
+        p75: st.p75,
+        delta_pct: delta,
+      };
+    }).filter((x) => x.n_total > 0);
+
   const provMap = new Map<string, ProvAcc>();
+  const natByGroup = makeGroupAcc();
   const natSparkPrices: number[][] = Array.from({ length: SPARK_BUCKETS }, () => []);
   const natSparkCounts: number[] = Array.from({ length: SPARK_BUCKETS }, () => 0);
   const natAll: number[] = [];
@@ -714,6 +760,7 @@ export async function marketHeatmapApi(env: Env, url: URL, req?: Request): Promi
         o: [],
         nn: [],
         nha: [],
+        byGroup: makeGroupAcc(),
         spark: Array.from({ length: SPARK_BUCKETS }, () => []),
         districts: new Map(),
       };
@@ -725,6 +772,18 @@ export async function marketHeatmapApi(env: Env, url: URL, req?: Request): Promi
     if (r.landGroup === 'o') pa.o.push(r.price);
     else if (r.landGroup === 'nn') pa.nn.push(r.price);
     else if (r.landGroup === 'nha') pa.nha.push(r.price);
+
+    if (r.landGroup === 'o' || r.landGroup === 'nha' || r.landGroup === 'can_ho' || r.landGroup === 'nn') {
+      const ng = natByGroup[r.landGroup];
+      ng.all.push(r.price);
+      if (isRecent) ng.recent.push(r.price);
+      else if (isPrev) ng.prev.push(r.price);
+
+      const pg = pa.byGroup[r.landGroup];
+      pg.all.push(r.price);
+      if (isRecent) pg.recent.push(r.price);
+      else if (isPrev) pg.prev.push(r.price);
+    }
 
     const revIdx = Math.floor((maxMs - r.ms) / SPARK_SPAN);
     if (revIdx >= 0 && revIdx < SPARK_BUCKETS) {
@@ -824,6 +883,7 @@ export async function marketHeatmapApi(env: Env, url: URL, req?: Request): Promi
         n_o: pa.o.length,
         median_nn: stNN?.median ?? null,
         n_nn: pa.nn.length,
+        by_group: summarizeGroups(pa.byGroup, pa.all.length),
         sparkline,
         districts,
       };
@@ -879,6 +939,7 @@ export async function marketHeatmapApi(env: Env, url: URL, req?: Request): Promi
       flat_count: flatCount,
       insufficient_count: insufficientCount,
       spread_ratio: spreadRatio,
+      by_group: summarizeGroups(natByGroup, parsed.length),
       spark_price: natPriceSpark,
       spark_volume: natVolSpark,
       spark_spread: natSpreadSpark,

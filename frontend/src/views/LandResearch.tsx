@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bot,
@@ -17,6 +17,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { Panel, SectionTitle, Stat, Empty } from '../components/Panel';
+import StateLandOverview from '../components/StateLandOverview';
 import { useStore } from '../lib/store';
 import { useAdmin } from '../lib/auth';
 import { createRecord } from '../lib/api';
@@ -106,6 +107,7 @@ export default function LandResearch() {
   const [period, setPeriod] = useState<'all' | '2026' | '2020-2025'>('all');
   const [sort, setSort] = useState<'price_desc' | 'price_asc' | 'road_asc'>('price_desc');
   const [page, setPage] = useState(1);
+  const lookupRef = useRef<HTMLDivElement>(null);
 
   // Instant DB Lookup state (521.714+ dòng đã có)
   const [dbBusy, setDbBusy] = useState(false);
@@ -254,14 +256,41 @@ export default function LandResearch() {
 
   return (
     <div className="space-y-4">
-      {/* KHỐI 1: TRA CỨU TRỰC TIẾP KHO 521.714+ DÒNG BẢNG GIÁ ĐẤT NHÀ NƯỚC (TỰ ĐỘNG KHỚP & SHOW OFF NGAY) */}
+      {/* KHỐI 0: TỔNG QUAN CHỈ SỐ BẢNG GIÁ ĐẤT NHÀ NƯỚC 34/34 TỈNH & ĐÀO SÂU KHU VỰC (PHƯỜNG/XÃ/QUẬN) */}
+      <StateLandOverview
+        selectedProvince={province}
+        period={period}
+        onPeriodChange={(p) => {
+          setPeriod(p);
+          setPage(1);
+        }}
+        onSelectProvince={(provName) => {
+          setProvince(provName);
+          setArea('');
+          setPage(1);
+        }}
+        onSelectArea={(provName, areaName) => {
+          setProvince(provName);
+          setArea(areaName === 'Khu vực chung' ? '' : areaName);
+          setPage(1);
+          lookupRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+        onSelectLandGroup={(g) => {
+          const mapCode: Record<string, string> = { all: '', o: 'ODT', tmd: 'TMD', skc: 'SKC', nn: 'CLN' };
+          setLandType(mapCode[g] ?? '');
+          setPage(1);
+        }}
+      />
+
+      {/* KHỐI 1: TRA CỨU TRỰC TIẾP KHO 573.821+ DÒNG BẢNG GIÁ ĐẤT NHÀ NƯỚC (TỰ ĐỘNG KHỚP & SHOW OFF NGAY) */}
+      <div ref={lookupRef}>
       <Panel>
         <SectionTitle
-          kicker="Kho bảng giá đất nhà nước · 34/34 tỉnh thành"
+          kicker="Tra cứu chi tiết từng tuyến đường · 34/34 tỉnh thành"
           title="Tra cứu Bảng giá đất Nhà nước"
           right={
             <span className="chip chip-jade font-mono">
-              <Landmark className="w-3 h-3" /> {(landPricesTotal || 521714).toLocaleString('vi-VN')} đoạn đường
+              <Landmark className="w-3 h-3" /> {(landPricesTotal || 573821).toLocaleString('vi-VN')} đoạn đường
             </span>
           }
         />
@@ -385,7 +414,7 @@ export default function LandResearch() {
           )}
         </div>
       </Panel>
-
+      </div>
       {/* 4 THẺ KPI TỔNG QUAN MỨC GIÁ TẠI KHU VỰC ĐANG TRA */}
       {dbStats && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -487,9 +516,13 @@ export default function LandResearch() {
                           )}
                         </td>
                         <td className="py-2.5 pr-3 text-mist-300 max-w-[200px]" style={{ fontSize: 'var(--fs-micro)' }}>
-                          {[r.ward, r.district_old, r.province_old && r.province_old !== r.province ? r.province_old : '']
-                            .filter(Boolean)
-                            .join(' · ') || '—'}
+                          {Array.from(
+                            new Set(
+                              [r.ward, r.district_old, r.province_old && r.province_old !== r.province ? r.province_old : '']
+                                .map((s) => (s || '').trim())
+                                .filter(Boolean),
+                            ),
+                          ).join(' · ') || '—'}
                         </td>
                         <td className="py-2.5 pr-3 whitespace-nowrap">
                           <span className="chip font-mono" style={{ fontSize: '11px' }}>{r.land_type}</span>

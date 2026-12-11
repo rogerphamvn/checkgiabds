@@ -28,6 +28,7 @@ import {
   testProviderApi,
 } from './hub';
 import { areaDrilldownApi, canonicalProvince, marketHeatmapApi, priceHistoryApi } from './analytics';
+import { landPricesOverviewApi } from './landOverview';
 import {
   adminAnalyticsApi,
   createChangelogApi,
@@ -1506,6 +1507,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   // ---- ANTI-SCRAPE SHIELD: Chặn tuyệt đối tool/script ngoài cào trực tiếp API dữ liệu (chỉ cho trình duyệt same-origin hoặc Super Admin)
   const isProtectedDataApi =
     path === '/api/land-prices/lookup' ||
+    path === '/api/land-prices/overview' ||
     path === '/api/search' ||
     path === '/api/market/recent' ||
     path === '/api/area-drilldown' ||
@@ -1536,6 +1538,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     const u = await authUser(req, env);
     return landPricesLookupApi(env, url, isAdmin(u, env));
   }
+  if (path === '/api/land-prices/overview' && m === 'GET') return landPricesOverviewApi(env, url, req);
   if (path === '/api/market/recent' && m === 'GET') return recentListingsApi(env, url);
   if (path === '/api/news' && m === 'GET') return listNewsApi(env, url);
   if (path === '/api/changelog' && m === 'GET') return listChangelogApi(env);
