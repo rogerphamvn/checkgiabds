@@ -1,5 +1,5 @@
 /**
- * Hồ sơ dự án: nhận diện đầu vào -> toạ độ -> hồ sơ + giá nhà nước/thị trường
+ * Hồ sơ dự án: nhận diện đầu vào -> toạ độ -> hồ sơ + giá công bố/thị trường
  * + danh sách tin bán cùng khu + ranh dự án.
  *
  * Đầu vào nhận 4 dạng (tự nhận diện):

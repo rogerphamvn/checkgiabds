@@ -289,10 +289,10 @@ export default function StateLandOverview({
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-gold-400">
               <Landmark className="w-3.5 h-3.5 shrink-0" aria-hidden />
-              <span className="label-xs">Chỉ số giá tổng quan · Bảng giá đất Nhà nước 34/34 tỉnh</span>
+              <span className="label-xs">Chỉ số giá tổng quan · Bảng giá đất công bố 34/34 tỉnh</span>
             </div>
             <h2 className="font-display font-bold text-mist-50 mt-1" style={{ fontSize: 'var(--fs-heading)' }}>
-              Mặt bằng Bảng giá đất Nhà nước theo khu vực
+              Mặt bằng Bảng giá đất công bố theo khu vực
             </h2>
             <p className="text-mist-400 mt-0.5" style={{ fontSize: 'var(--fs-micro)' }}>
               Tính chuẩn xác Trung vị VT1 &amp; biên độ P10–P90 trên 100% kho văn bản thật · Bấm tỉnh hoặc khu vực để đào sâu xuống từng tuyến đường
@@ -352,7 +352,7 @@ export default function StateLandOverview({
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="label-xs text-gold-300/90">
-                Mặt bằng bảng giá Nhà nước theo từng loại đất cụ thể (bấm thẻ để lọc)
+                Mặt bằng bảng giá đất công bố theo từng loại đất cụ thể (bấm thẻ để lọc)
               </span>
               <span className="text-mist-500" style={{ fontSize: '11px' }}>
                 Đất ở · Thương mại (TMD) · SXKD (SKC/SKS) · Nông nghiệp
@@ -397,7 +397,7 @@ export default function StateLandOverview({
         <div className="relative">
           {loading && !provinces.length ? (
             <div className="h-[310px] rounded-2xl bg-white/[0.02] border border-white/[0.07] flex items-center justify-center gap-2 text-mist-400">
-              <Loader2 className="w-4 h-4 animate-spin text-gold-400" /> Đang tải chỉ số bảng giá đất nhà nước toàn quốc…
+              <Loader2 className="w-4 h-4 animate-spin text-gold-400" /> Đang tải chỉ số bảng giá đất công bố toàn quốc…
             </div>
           ) : (
             <div

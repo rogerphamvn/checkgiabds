@@ -215,9 +215,9 @@ export function bandLabel(pct: number, mode: 'nn' | 'market' = 'nn'): { label: s
     if (pct >= -0.15) return { label: 'Bám sát mặt bằng tỉnh', tone: 'jade' };
     return { label: 'Thấp hơn mặt bằng tỉnh', tone: 'jade' };
   }
-  if (pct >= 1.6) return { label: 'Chênh rất cao vs giá NN', tone: 'clay' };
-  if (pct >= 0.55) return { label: 'Chênh cao vs giá NN', tone: 'gold' };
-  if (pct >= 0.15) return { label: 'Chênh vừa vs giá NN', tone: 'gold' };
-  if (pct >= -0.1) return { label: 'Bám sát giá NN', tone: 'jade' };
-  return { label: 'Thấp hơn giá NN', tone: 'clay' };
+  if (pct >= 1.6) return { label: 'Chênh rất cao vs giá công bố', tone: 'clay' };
+  if (pct >= 0.55) return { label: 'Chênh cao vs giá công bố', tone: 'gold' };
+  if (pct >= 0.15) return { label: 'Chênh vừa vs giá công bố', tone: 'gold' };
+  if (pct >= -0.1) return { label: 'Bám sát giá công bố', tone: 'jade' };
+  return { label: 'Thấp hơn giá công bố', tone: 'clay' };
 }

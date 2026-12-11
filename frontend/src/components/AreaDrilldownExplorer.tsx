@@ -378,7 +378,7 @@ export default function AreaDrilldownExplorer({
                 {activeTab === 'roads' ? (
                   <th className="text-right hidden lg:table-cell">
                     <span className="inline-flex items-center gap-1">
-                      <Landmark className="w-3 h-3 text-jade-400" /> Giá NN VT1
+                      <Landmark className="w-3 h-3 text-jade-400" /> Giá công bố VT1
                     </span>
                   </th>
                 ) : (

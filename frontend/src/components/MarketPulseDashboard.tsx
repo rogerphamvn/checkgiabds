@@ -144,7 +144,7 @@ export default function MarketPulseDashboard({ defaultProvince = '', onExplorePr
                 }}
               />
 
-              {/* Bảng đào sâu 4 cấp: Quận/Huyện (cũ) -> Phường/Xã (mới) -> Từng con đường (biên độ + tăng/giảm + sparkline + giá NN) */}
+              {/* Bảng đào sâu 4 cấp: Quận/Huyện (cũ) -> Phường/Xã (mới) -> Từng con đường (biên độ + tăng/giảm + sparkline + giá công bố) */}
               <AreaDrilldownExplorer
                 province={activeProv.name}
                 shortProvince={activeProv.short_name}

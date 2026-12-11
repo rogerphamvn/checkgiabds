@@ -97,7 +97,7 @@ export default function Market() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  // Tìm kiếm trực tiếp trên toàn bộ kho D1 (521k+ bảng giá NN + 66.5k+ tin rao)
+  // Tìm kiếm trực tiếp trên toàn bộ kho D1 (521k+ bảng giá công bố + 66.5k+ tin rao)
   const [srvBusy, setSrvBusy] = useState(false);
   const [srvRes, setSrvRes] = useState<ServerSearchRes | null>(null);
   // Tin rao gần nhất truy vấn trực tiếp D1 theo đúng nhóm đất đã chuẩn hoá (tách riêng Đất ở / Nông nghiệp / Nhà phố / Căn hộ)
@@ -292,7 +292,7 @@ export default function Market() {
         <SectionTitle kicker="Dữ liệu thị trường thật · chuẩn hoá đ/m²" title="Bảng giá theo xã/phường & Tra cứu đường / loại đất" />
         <p className="text-mist-300" style={{ fontSize: 'var(--fs-small)' }}>
           Mỗi con số dưới đây là <span className="text-gold-400">trung vị giá rao bán</span> của tin đăng thật trong từng xã/phường,
-          đã bỏ trùng, loại ngoại lai P2–P98, quy về đồng/m² và tách riêng <b>Đất ở · Nông nghiệp · Nhà phố · Căn hộ</b>. Khi gõ tên đường hoặc mã loại đất (VD: <code className="text-gold-400">ODT</code>, <code className="text-gold-400">Nguyễn Văn Linh</code>, <code className="text-gold-400">Lê Lợi</code>), hệ thống đồng thời tra kho tin thị trường và kho bảng giá đất nhà nước (tách 2 thẻ riêng biệt).
+          đã bỏ trùng, loại ngoại lai P2–P98, quy về đồng/m² và tách riêng <b>Đất ở · Nông nghiệp · Nhà phố · Căn hộ</b>. Khi gõ tên đường hoặc mã loại đất (VD: <code className="text-gold-400">ODT</code>, <code className="text-gold-400">Nguyễn Văn Linh</code>, <code className="text-gold-400">Lê Lợi</code>), hệ thống đồng thời tra kho tin thị trường và kho bảng giá đất công bố (tách 2 thẻ riêng biệt).
         </p>
         <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
           <Stat label="Tin rao thực tế" value={(listingsTotal || index.n_posts).toLocaleString('vi-VN')} tone="gold" />
@@ -486,12 +486,12 @@ export default function Market() {
 
           <Panel>
             <SectionTitle
-              kicker="Bảng giá đất nhà nước · Tách riêng hoàn toàn với giá thị trường"
-              title={`Đoạn đường bảng giá NN khớp “${q.trim() || landType}”`}
+              kicker="Bảng giá đất công bố · Tách riêng hoàn toàn với giá thị trường"
+              title={`Đoạn đường bảng giá công bố khớp “${q.trim() || landType}”`}
               right={<span className="chip chip-jade"><Landmark className="w-3 h-3" /> {srvRes?.state_count ?? 0} dòng</span>}
             />
             {srvBusy ? (
-              <div className="flex items-center gap-2 text-mist-300 py-3"><Loader2 className="w-4 h-4 animate-spin" /> Đang tra 155.000+ dòng bảng giá nhà nước…</div>
+              <div className="flex items-center gap-2 text-mist-300 py-3"><Loader2 className="w-4 h-4 animate-spin" /> Đang tra 155.000+ dòng bảng giá đất công bố…</div>
             ) : srvRes && srvRes.state_prices.length > 0 ? (
               <div className="overflow-x-auto -mx-1">
                 <table className="w-full" style={{ fontSize: 'var(--fs-small)' }}>
@@ -529,7 +529,7 @@ export default function Market() {
               </div>
             ) : (
               <div className="text-mist-400" style={{ fontSize: 'var(--fs-small)' }}>
-                Chưa có dòng bảng giá đất nhà nước khớp trực tiếp trong phạm vi này. {!searchNationwide && (
+                Chưa có dòng bảng giá đất công bố khớp trực tiếp trong phạm vi này. {!searchNationwide && (
                   <button type="button" className="text-gold-400 underline ml-1" onClick={() => setSearchNationwide(true)}>
                     Thử tìm trên toàn bộ 155k+ dòng toàn quốc →
                   </button>

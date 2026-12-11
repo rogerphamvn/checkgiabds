@@ -603,7 +603,7 @@ export default function Agents() {
             right={<span className="chip chip-jade">Endpoint: /api/mcp</span>}
           />
           <p className="text-mist-300 mb-3" style={{ fontSize: 'var(--fs-small)' }}>
-            Tạo Bearer MCP Token riêng để các coding agent kết nối thẳng vào kho <b>157k+ bảng giá NN</b>, <b>33k+ tin thị trường</b>, <b>Rada 5 ngày</b> và <b>Tin nóng BĐS</b>.
+            Tạo Bearer MCP Token riêng để các coding agent kết nối thẳng vào kho <b>157k+ bảng giá công bố</b>, <b>33k+ tin thị trường</b>, <b>Rada 5 ngày</b> và <b>Tin nóng BĐS</b>.
           </p>
 
           <div className="flex flex-wrap gap-2 mb-3">

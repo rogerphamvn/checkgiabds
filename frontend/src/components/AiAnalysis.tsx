@@ -35,8 +35,8 @@ type AiVerdict = {
 const CREW = [
   {
     id: 'phap_ly',
-    ten: 'Agent pháp lý & bảng giá nhà nước',
-    nhiem_vu: 'Tra cứu bảng giá đất nhà nước đang áp dụng (UBND tỉnh, HĐND tỉnh, Sở Tài nguyên & Môi trường / Sở Nông nghiệp & Môi trường, Công báo tỉnh, vbpl.vn) cho đúng vị trí và TẤT CẢ các loại đất: Đất ở (ODT/ONT), Đất trồng cây lâu năm (CLN), Đất trồng lúa/hằng năm (LUC/HNK), TMD/SKC. Nêu rõ số quyết định/nghị quyết, ngày hiệu lực, mức giá đ/m² và đường link nguồn thật. Không bịa số.',
+    ten: 'Agent pháp lý & bảng giá đất công bố',
+    nhiem_vu: 'Tra cứu bảng giá đất công bố đang áp dụng (UBND tỉnh, HĐND tỉnh, Sở Tài nguyên & Môi trường / Sở Nông nghiệp & Môi trường, Công báo tỉnh, vbpl.vn) cho đúng vị trí và TẤT CẢ các loại đất: Đất ở (ODT/ONT), Đất trồng cây lâu năm (CLN), Đất trồng lúa/hằng năm (LUC/HNK), TMD/SKC. Nêu rõ số quyết định/nghị quyết, ngày hiệu lực, mức giá đ/m² và đường link nguồn thật. Không bịa số.',
   },
   {
     id: 'thi_truong',
@@ -46,7 +46,7 @@ const CREW = [
   {
     id: 'rui_ro',
     ten: 'Agent quy hoạch & rủi ro',
-    nhiem_vu: 'Đánh giá quy hoạch sử dụng đất, quy hoạch xây dựng/phân khu, pháp lý sổ đỏ/chuyển mục đích (CLN lên ONT/ODT), hạ tầng, ngập lụt, thanh khoản và biên chênh giá thị trường so với giá nhà nước. Chỉ nêu điều có căn cứ dữ liệu/nguồn, phần nào chưa xác minh ghi rõ "cần kiểm tra".',
+    nhiem_vu: 'Đánh giá quy hoạch sử dụng đất, quy hoạch xây dựng/phân khu, pháp lý sổ đỏ/chuyển mục đích (CLN lên ONT/ODT), hạ tầng, ngập lụt, thanh khoản và biên chênh giá thị trường so với giá công bố. Chỉ nêu điều có căn cứ dữ liệu/nguồn, phần nào chưa xác minh ghi rõ "cần kiểm tra".',
   },
 ];
 
@@ -59,9 +59,9 @@ function contextBlock(ctx: AiContext) {
 - Toạ độ WGS84: ${ctx.point.lat.toFixed(6)}, ${ctx.point.lng.toFixed(6)}
 - Địa chỉ: ${ctx.address || 'không rõ'}
 - Tỉnh/thành mới: ${ctx.provinceNew || 'chưa xác định'} | Địa chính cũ: ${ctx.ward || ''} ${ctx.districtOld || ''} ${ctx.provinceOld || ''}
-- Bảng giá đất nhà nước khớp: ${ctx.landPrice ? `${ctx.landPrice.road} · ${ctx.landPrice.type} · ${formatPerM2(ctx.landPrice.price)} · QĐ ${ctx.landPrice.decision} · hiệu lực ${ctx.landPrice.effective}${ctx.landPrice.sample ? ' (dòng MẪU, không phải giá chính thức)' : ''}` : 'không có dòng nào khớp trong kho'}
+- Bảng giá đất công bố khớp: ${ctx.landPrice ? `${ctx.landPrice.road} · ${ctx.landPrice.type} · ${formatPerM2(ctx.landPrice.price)} · QĐ ${ctx.landPrice.decision} · hiệu lực ${ctx.landPrice.effective}${ctx.landPrice.sample ? ' (dòng MẪU, không phải giá chính thức)' : ''}` : 'không có dòng nào khớp trong kho'}
 - Thị trường (${ctx.market?.scope || 'chưa rõ khu vực'}): ${ctx.market ? `trung vị ${formatPerM2(ctx.market.median)}, P25 ${formatPerM2(ctx.market.p25)}, P75 ${formatPerM2(ctx.market.p75)}, ${ctx.market.count} tin` : 'chưa đủ mẫu'}
-- Biên chênh thị trường / nhà nước: ${ctx.margin === null ? 'chưa tính được' : formatPct(ctx.margin * 100)}
+- Biên chênh thị trường / giá công bố: ${ctx.margin === null ? 'chưa tính được' : formatPct(ctx.margin * 100)}
 
 Tin rao bán tham chiếu:
 ${rows || '(không có)'}`;
@@ -208,7 +208,7 @@ export default function AiAnalysis({ context }: { context: AiContext }) {
             <div className="text-mist-200" style={{ fontSize: 'var(--fs-small)' }}>{verdict.khuyen_nghi || '—'}</div>
           </div>
           <div className="panel-flat p-3">
-            <div className="label-xs mb-1">Giá nhà nước · độ tin cậy {verdict.gia_nha_nuoc?.muc_do_tin_cay || '?'}</div>
+            <div className="label-xs mb-1">Giá công bố · độ tin cậy {verdict.gia_nha_nuoc?.muc_do_tin_cay || '?'}</div>
             <div className="text-mist-200" style={{ fontSize: 'var(--fs-small)' }}>{verdict.gia_nha_nuoc?.nhan_dinh || '—'}</div>
           </div>
           <div className="panel-flat p-3">

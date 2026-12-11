@@ -434,7 +434,7 @@ export default function Zoning() {
               )}
 
               {parcelBusy ? (
-                <div className="text-mist-400" style={{ fontSize: 'var(--fs-micro)' }}>Đang tra cổng GIS nhà nước &amp; bảng giá tại vị trí này…</div>
+                <div className="text-mist-400" style={{ fontSize: 'var(--fs-micro)' }}>Đang tra cổng GIS địa chính &amp; bảng giá tại vị trí này…</div>
               ) : parcel?.available ? (
                 <div className="space-y-1" style={{ fontSize: 'var(--fs-micro)' }}>
                   <div className="text-mist-100 font-semibold">
@@ -539,12 +539,12 @@ export default function Zoning() {
                 </div>
               )}
 
-              {/* Giá nhà nước & thị trường khớp nhanh tại điểm click */}
+              {/* Giá công bố & thị trường khớp nhanh tại điểm click */}
               {quickPrice && (quickPrice.state_prices.length > 0 || quickPrice.market_stats.n > 0) && (
                 <div className="pt-2 border-t border-white/[0.06] space-y-1.5" style={{ fontSize: 'var(--fs-micro)' }}>
                   {quickPrice.state_prices.length > 0 && (
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-mist-400">Giá nhà nước khớp ({quickPrice.state_prices[0].land_type}):</span>
+                      <span className="text-mist-400">Giá công bố khớp ({quickPrice.state_prices[0].land_type}):</span>
                       <span className="num text-jade-400 font-semibold">{fmtM2(quickPrice.state_prices[0].price_per_m2)}</span>
                     </div>
                   )}

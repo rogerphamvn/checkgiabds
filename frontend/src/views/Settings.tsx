@@ -140,7 +140,7 @@ export default function Settings() {
           <SectionTitle kicker="Cách hoạt động" title="Ba lớp dữ liệu" />
           <div className="space-y-2.5">
             <div className="flex gap-2.5"><MapPin className="w-4 h-4 text-gold-400 shrink-0 mt-0.5" /><div><div className="text-mist-100" style={{ fontSize: 'var(--fs-small)' }}>Toạ độ → địa chính</div><div className="text-mist-400" style={{ fontSize: 'var(--fs-micro)' }}>lat/lng · link Maps · VN-2000; đối chiếu 34 tỉnh mới và 63 tỉnh cũ.</div></div></div>
-            <div className="flex gap-2.5"><Layers className="w-4 h-4 text-jade-400 shrink-0 mt-0.5" /><div><div className="text-mist-100" style={{ fontSize: 'var(--fs-small)' }}>Bảng giá nhà nước</div><div className="text-mist-400" style={{ fontSize: 'var(--fs-micro)' }}>Theo quyết định từng tỉnh, có số QĐ + ngày hiệu lực + nguồn. Nạp tay hoặc CSV.</div></div></div>
+            <div className="flex gap-2.5"><Layers className="w-4 h-4 text-jade-400 shrink-0 mt-0.5" /><div><div className="text-mist-100" style={{ fontSize: 'var(--fs-small)' }}>Bảng giá đất công bố</div><div className="text-mist-400" style={{ fontSize: 'var(--fs-micro)' }}>Theo quyết định từng tỉnh, có số QĐ + ngày hiệu lực + nguồn. Nạp tay hoặc CSV.</div></div></div>
             <div className="flex gap-2.5"><Database className="w-4 h-4 text-gold-400 shrink-0 mt-0.5" /><div><div className="text-mist-100" style={{ fontSize: 'var(--fs-small)' }}>Giá rao bán thật</div><div className="text-mist-400" style={{ fontSize: 'var(--fs-micro)' }}>Thu thập từ trang rao bán, chuẩn hoá về đ/m², lọc ngoại lai rồi lấy trung vị + P25/P75.</div></div></div>
           </div>
         </Panel>
@@ -210,10 +210,10 @@ python3 collector/push.py --app https://dinhgia-m6q2.web.zaka.live \\
           <Info className="w-5 h-5 text-gold-400 shrink-0 mt-0.5" />
           <div className="text-mist-300" style={{ fontSize: 'var(--fs-small)' }}>
             <div className="text-mist-100 font-semibold mb-1">Cần biết trước khi dùng để định giá</div>
-            Giá nhà nước trong app chỉ đúng bằng đúng dòng dữ liệu bạn nạp vào (kèm số quyết định và ngày hiệu lực). Dòng nào còn nhãn
+            Giá công bố trong app chỉ đúng bằng đúng dòng dữ liệu bạn nạp vào (kèm số quyết định và ngày hiệu lực). Dòng nào còn nhãn
             <span className="chip chip-clay mx-1">MẪU</span> là dữ liệu minh hoạ, không dùng để tính tiền.
             Giá thị trường là giá <b className="text-mist-100">rao bán</b>, không phải giá chốt — thường cao hơn giá giao dịch thật 5–12%.
-            Khi bảng giá nhà nước của tỉnh có quyết định mới, phải nạp lại thì app mới đúng.
+            Khi bảng giá đất công bố của tỉnh có quyết định mới, phải nạp lại thì app mới đúng.
           </div>
         </div>
       </Panel>

@@ -16,7 +16,7 @@ type ChatMsg = {
 };
 
 const QUICK_ASKS = [
-  'Giá đất đường Bà Triệu Hà Nội (giá NN & thị trường)?',
+  'Giá đất đường Bà Triệu Hà Nội (giá công bố & thị trường)?',
   'Đất ODT Phan Thiết Mũi Né đang rao bao nhiêu/m²?',
   'Giá đất đường Nguyễn Văn Linh TP.HCM hiện nay?',
   'Đất cây lâu năm CLN ở Đồng Nai giá khoảng bao nhiêu?',
@@ -175,7 +175,7 @@ export default function SuperAdminLiveChat() {
                 <Sparkles className="w-3.5 h-3.5 text-jade-400" />
               </div>
               <div className="rounded-2xl rounded-tl-sm px-3 py-2 bg-white/[0.05] border border-white/[0.08] text-mist-200 text-xs leading-relaxed">
-                Xin chào Super Admin! Gõ câu hỏi bất kỳ về giá đất, đoạn đường, loại đất (<code className="text-gold-400">ODT</code>, <code className="text-gold-400">CLN</code>…) hoặc tin thị trường — em sẽ tra trực tiếp từ <b>157.551 dòng bảng giá NN</b> &amp; <b>33.188 tin rao mới nhất</b>.
+                Xin chào Super Admin! Gõ câu hỏi bất kỳ về giá đất, đoạn đường, loại đất (<code className="text-gold-400">ODT</code>, <code className="text-gold-400">CLN</code>…) hoặc tin thị trường — em sẽ tra trực tiếp từ <b>157.551 dòng bảng giá công bố</b> &amp; <b>33.188 tin rao mới nhất</b>.
               </div>
             </div>
 

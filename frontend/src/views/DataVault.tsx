@@ -211,7 +211,7 @@ export default function DataVault() {
       <Panel>
         <SectionTitle
           kicker="Kho bảng giá đất · Chỉ Super Admin"
-          title="Quản trị dữ liệu giá nhà nước toàn quốc"
+          title="Quản trị dữ liệu giá công bố toàn quốc"
           right={
             <div className="flex flex-wrap gap-2">
               <span className="chip chip-jade"><ShieldCheck className="w-3.5 h-3.5" /> Bảo vệ chống cào</span>

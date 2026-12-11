@@ -338,7 +338,7 @@ export async function renderProjectVideo(opt: RenderOptions): Promise<Blob> {
     bg();
     header('MẶT BẰNG GIÁ', t);
     const bars = [
-      { label: 'Giá nhà nước', v: profile.price_state_m2 || 0, color: GOLD },
+      { label: 'Giá công bố', v: profile.price_state_m2 || 0, color: GOLD },
       { label: 'Giá thị trường', v: profile.price_market_m2 || 0, color: JADE },
     ];
     const maxV = Math.max(...bars.map((b) => b.v), 1);
@@ -371,14 +371,14 @@ export async function renderProjectVideo(opt: RenderOptions): Promise<Blob> {
       c!.fillStyle = gapPct >= 0 ? JADE : '#F08A6B';
       c!.font = `800 ${Math.round(W * 0.02)}px system-ui, sans-serif`;
       c!.fillText(
-        `Thị trường ${gapPct >= 0 ? 'cao hơn' : 'thấp hơn'} bảng giá nhà nước ${Math.abs(gapPct).toFixed(0)}%`,
+        `Thị trường ${gapPct >= 0 ? 'cao hơn' : 'thấp hơn'} bảng giá đất công bố ${Math.abs(gapPct).toFixed(0)}%`,
         W * 0.055,
         H * 0.86,
       );
     } else {
       c!.fillStyle = 'rgba(243,247,244,0.5)';
       c!.font = `500 ${Math.round(W * 0.016)}px system-ui, sans-serif`;
-      c!.fillText('Chưa nạp bảng giá nhà nước cho khu vực này', W * 0.055, H * 0.86);
+      c!.fillText('Chưa nạp bảng giá đất công bố cho khu vực này', W * 0.055, H * 0.86);
     }
 
     c!.fillStyle = 'rgba(243,247,244,0.4)';
@@ -449,7 +449,7 @@ export async function renderProjectVideo(opt: RenderOptions): Promise<Blob> {
 
     const bullets: string[] = [];
     if (profile.price_market_m2) bullets.push(`Giá thị trường: ${perM2(profile.price_market_m2)}`);
-    if (profile.price_state_m2) bullets.push(`Giá nhà nước: ${perM2(profile.price_state_m2)}`);
+    if (profile.price_state_m2) bullets.push(`Giá công bố: ${perM2(profile.price_state_m2)}`);
     bullets.push(`${profile.n_listings} tin đang bán · ${profile.distinct_authors} nguồn đăng`);
 
     c!.font = `500 ${Math.round(W * 0.019)}px system-ui, sans-serif`;
@@ -461,7 +461,7 @@ export async function renderProjectVideo(opt: RenderOptions): Promise<Blob> {
     c!.fillStyle = 'rgba(243,247,244,0.4)';
     c!.font = `400 ${Math.round(W * 0.0125)}px system-ui, sans-serif`;
     c!.fillText(
-      'Dữ liệu: bảng giá nhà nước (theo quyết định) + tin rao bán công khai. Không phải định giá chính thức.',
+      'Dữ liệu: bảng giá đất công bố (theo quyết định) + tin rao bán công khai. Không phải định giá chính thức.',
       W * 0.06,
       H * 0.88,
     );

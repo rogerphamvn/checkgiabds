@@ -187,14 +187,14 @@ export default function Project() {
       {profile && (
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="Giá nhà nước" value={profile.price_state_m2 ? formatPerM2(profile.price_state_m2) : 'chưa nạp'} sub={profile.price_state_decision || 'theo quyết định tỉnh'} tone="gold" />
+            <Stat label="Giá công bố" value={profile.price_state_m2 ? formatPerM2(profile.price_state_m2) : 'chưa nạp'} sub={profile.price_state_decision || 'theo quyết định tỉnh'} tone="gold" />
             <Stat
               label="Giá thị trường (trung vị)"
               value={profile.price_market_m2 ? formatPerM2(profile.price_market_m2) : '—'}
               sub={`${profile.market_level === 'tinh' ? 'toàn tỉnh' : profile.market_scope || profile.market_level}${profile.price_market_p25 ? ` · P25–P75 ${(profile.price_market_p25 / 1e6).toFixed(1)}–${(profile.price_market_p75! / 1e6).toFixed(1)} tr` : ''}`}
               tone="jade"
             />
-            <Stat label="Biên thị trường / nhà nước" value={gap === null ? '—' : `${gap >= 0 ? '+' : ''}${gap.toFixed(0)}%`} sub="dương = thị trường cao hơn" />
+            <Stat label="Biên thị trường / giá công bố" value={gap === null ? '—' : `${gap >= 0 ? '+' : ''}${gap.toFixed(0)}%`} sub="dương = thị trường cao hơn" />
             <Stat label="Tin đang bán" value={profile.n_listings.toLocaleString('vi-VN')} sub={`${profile.distinct_authors} nguồn đăng`} />
           </div>
 

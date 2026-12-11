@@ -20,7 +20,7 @@ const META: Record<
     bullets: [
       'Lưu tối đa 3 hồ sơ dự án cá nhân miễn phí',
       'Xuất video hồ sơ định giá gửi khách qua Zalo / TikTok',
-      'Đồng bộ dữ liệu thật từ 66.500+ tin rao & 573.821 đoạn đường giá NN',
+      'Đồng bộ dữ liệu thật từ 110.700+ tin rao & 573.821 đoạn đường giá công bố',
     ],
     previewImg: '/assets/hero-project-maquette.jpg',
   },
@@ -36,22 +36,22 @@ const META: Record<
     previewImg: '/assets/landing-zoning-layers.jpg',
   },
   market: {
-    badge: 'Bảng giá thị trường · 66.500+ tin rao thật',
-    title: 'Đăng nhập để tra cứu 66.500+ tin thị trường & biểu đồ 3 đường',
+    badge: 'Bảng giá thị trường · 110.700+ tin rao thật',
+    title: 'Đăng nhập để tra cứu 110.700+ tin thị trường & biểu đồ 3 đường',
     subtitle: 'Tra chi tiết giá rao bán thực tế theo từng tuyến đường, phường/xã và mã loại đất (ODT, ONT, CLN, LUC, TMD, SKC) kèm biểu đồ biên độ 3 đường.',
     bullets: [
-      'Tách biệt rõ Bảng giá đất Nhà nước và Trung vị giá thị trường rao bán',
+      'Tách biệt rõ Bảng giá đất công bố và Trung vị giá thị trường rao bán',
       'Lọc nhanh theo tên đường, xã/phường hoặc đào sâu 4 cấp Tỉnh → Quận → Phường → Đường',
       'Xem biểu đồ biến động giá cao nhất (P90) · phổ biến · thấp nhất (P10)',
     ],
     previewImg: '/assets/hero-terrain.jpg',
   },
   land: {
-    badge: 'Bảng giá đất nhà nước · 573.821 đoạn đường · 34/34 tỉnh',
-    title: 'Đăng nhập để tra cứu 573.821 dòng Bảng giá đất Nhà nước',
+    badge: 'Bảng giá đất công bố · 573.821 đoạn đường · 34/34 tỉnh',
+    title: 'Đăng nhập để tra cứu 573.821 dòng Bảng giá đất công bố',
     subtitle: 'Tra cứu trực tiếp mức giá VT1–VT5 theo từng tuyến đường, quận/huyện, phường/xã và loại đất (ODT, ONT, TMD, SKC, CLN, LUC…) phủ kín 34/34 tỉnh/thành.',
     bullets: [
-      '573.821 dòng bảng giá đất nhà nước thật, phủ kín 34/34 tỉnh/thành mới sau sáp nhập',
+      '573.821 dòng bảng giá đất công bố thật, phủ kín 34/34 tỉnh/thành mới sau sáp nhập',
       'Tìm tức thì theo tên đường, khu vực, loại đất và lọc riêng bản số hóa 2026',
       'Đính kèm số Quyết định/Nghị quyết HĐND, giá vị trí 1–5 và liên kết nguồn đối chiếu',
     ],

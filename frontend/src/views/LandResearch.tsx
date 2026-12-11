@@ -267,7 +267,7 @@ export default function LandResearch() {
         cadence="Rà soát văn bản pháp quy định kỳ hằng tháng"
       />
 
-      {/* KHỐI 0: TỔNG QUAN CHỈ SỐ BẢNG GIÁ ĐẤT NHÀ NƯỚC 34/34 TỈNH & ĐÀO SÂU KHU VỰC (PHƯỜNG/XÃ/QUẬN) */}
+      {/* KHỐI 0: TỔNG QUAN CHỈ SỐ BẢNG GIÁ ĐẤT CÔNG BỐ 34/34 TỈNH & ĐÀO SÂU KHU VỰC (PHƯỜNG/XÃ/QUẬN) */}
       <StateLandOverview
         selectedProvince={province}
         period={period}
@@ -293,12 +293,12 @@ export default function LandResearch() {
         }}
       />
 
-      {/* KHỐI 1: TRA CỨU TRỰC TIẾP KHO 573.821+ DÒNG BẢNG GIÁ ĐẤT NHÀ NƯỚC (TỰ ĐỘNG KHỚP & SHOW OFF NGAY) */}
+      {/* KHỐI 1: TRA CỨU TRỰC TIẾP KHO 573.821+ DÒNG BẢNG GIÁ ĐẤT CÔNG BỐ (TỰ ĐỘNG KHỚP & SHOW OFF NGAY) */}
       <div ref={lookupRef}>
       <Panel>
         <SectionTitle
           kicker="Tra cứu chi tiết từng tuyến đường · 34/34 tỉnh thành"
-          title="Tra cứu Bảng giá đất Nhà nước"
+          title="Tra cứu Bảng giá đất công bố"
           right={
             <span className="chip chip-jade font-mono">
               <Landmark className="w-3 h-3" /> {(landPricesTotal || 573821).toLocaleString('vi-VN')} đoạn đường
@@ -474,7 +474,7 @@ export default function LandResearch() {
           title={
             area.trim()
               ? `Kết quả bảng giá khớp “${area.trim()}”`
-              : `Bảng giá đất nhà nước — ${province}`
+              : `Bảng giá đất công bố — ${province}`
           }
           right={
             <div className="flex items-center gap-2">
@@ -490,7 +490,7 @@ export default function LandResearch() {
 
         {dbBusy && !items.length ? (
           <div className="py-12 flex items-center justify-center gap-2 text-mist-400" style={{ fontSize: 'var(--fs-small)' }}>
-            <Loader2 className="w-4 h-4 animate-spin text-gold-400" /> Đang khớp dữ liệu bảng giá nhà nước…
+            <Loader2 className="w-4 h-4 animate-spin text-gold-400" /> Đang khớp dữ liệu bảng giá đất công bố…
           </div>
         ) : !items.length ? (
           <Empty

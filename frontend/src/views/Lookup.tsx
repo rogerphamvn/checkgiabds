@@ -218,7 +218,7 @@ export default function Lookup() {
         setNote('Không lấy được tên địa chỉ từ toạ độ, vui lòng thử bấm Định vị lại.');
       }
 
-      // Tra bảng giá đất nhà nước theo 3 tầng địa phương NGHIÊM NGẶT (Đường tại xã/huyện -> Xã/phường -> Quận/huyện).
+      // Tra bảng giá đất công bố theo 3 tầng địa phương NGHIÊM NGẶT (Đường tại xã/huyện -> Xã/phường -> Quận/huyện).
       // TUYỆT ĐỐI KHÔNG rơi về toàn tỉnh (tránh lỗi ở Nhà Bè lại hiện Lê Lợi Quận 1 = 687 tr/m²!)
       const provQ = r.provinceNew || geo?.state || r.provinceOld || '';
       const wardQ = (r.ward || geo?.suburb || '').trim();
@@ -604,7 +604,7 @@ export default function Lookup() {
     return parts.length ? `tham chiếu ${parts.join(' · ')}` : '';
   }, [districtAgg, provMedian]);
 
-  // Nếu có giá nhà nước khớp -> tính biên chênh thực vs giá NN; ngược lại so với mặt bằng thị trường tỉnh
+  // Nếu có giá công bố khớp -> tính biên chênh thực vs giá công bố; ngược lại so với mặt bằng thị trường tỉnh
   const marginVsState = useMemo(() => {
     if (!bestPrice?.price_per_m2 || !market?.median) return null;
     return (market.median - bestPrice.price_per_m2) / bestPrice.price_per_m2;
@@ -645,7 +645,7 @@ export default function Lookup() {
           Định giá đất chuẩn xác <span className="text-gradient">theo toạ độ.</span>
         </h1>
         <p className="text-mist-200 mt-3.5 max-w-xl leading-relaxed" style={{ fontSize: 'var(--fs-body)' }}>
-          Dán <span className="text-gold-400 font-medium">lat,lng</span>, link Google Maps hoặc VN-2000 để đối chiếu ngay bảng giá nhà nước, giá thị trường từng loại đất và lớp quy hoạch.
+          Dán <span className="text-gold-400 font-medium">lat,lng</span>, link Google Maps hoặc VN-2000 để đối chiếu ngay bảng giá đất công bố, giá thị trường từng loại đất và lớp quy hoạch.
         </p>
 
         <form
@@ -868,7 +868,7 @@ export default function Lookup() {
                 kicker="Thông tin thửa / ô quy hoạch tại điểm bấm"
                 title={
                   parcelBusy
-                    ? 'Đang tra cổng GIS nhà nước…'
+                    ? 'Đang tra cổng GIS địa chính…'
                     : parcel?.available
                       ? [parcel.code, parcel.land_name].filter(Boolean).join(' · ') || 'Ô quy hoạch xác định'
                       : 'Khu vực chỉ có bản đồ tile (chưa mở API thuộc tính thửa)'
@@ -935,7 +935,7 @@ export default function Lookup() {
             />
             {marginVsState !== null && bestPrice ? (
               <Stat
-                label="So với giá nhà nước"
+                label="So với giá công bố"
                 value={formatPct(marginVsState * 100)}
                 sub={`${bandLabel(marginVsState, 'nn').label} · NN ${formatPerM2(bestPrice.price_per_m2)}`}
                 tone={bandLabel(marginVsState, 'nn').tone}
@@ -1043,17 +1043,17 @@ export default function Lookup() {
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <Panel>
             <SectionTitle
-              kicker="Bảng giá đất nhà nước · quyết định thật"
+              kicker="Bảng giá đất công bố · quyết định thật"
               title="Đoạn đường & loại đất khớp với vị trí"
               right={<span className="chip">{priceRows.length} dòng</span>}
             />
             {priceRows.length === 0 ? (
               <Empty
-                title="Chưa có dòng bảng giá nhà nước khớp bộ lọc"
+                title="Chưa có dòng bảng giá đất công bố khớp bộ lọc"
                 hint={
                   landBucket !== 'all'
                     ? 'Thử chuyển bộ lọc loại đất phía trên sang "Tất cả" hoặc nạp thêm quyết định bảng giá đất cho tỉnh này ở tab Kho bảng giá.'
-                    : 'Hệ thống chỉ nhận bảng giá từ quyết định thật của tỉnh — không dùng số liệu mẫu. Có file quyết định (PDF/CSV/JSON) hoặc chạy Agent Deep Research ở tab Bảng giá nhà nước.'
+                    : 'Hệ thống chỉ nhận bảng giá từ quyết định thật của tỉnh — không dùng số liệu mẫu. Có file quyết định (PDF/CSV/JSON) hoặc chạy Agent Deep Research ở tab Bảng giá đất công bố.'
                 }
               />
             ) : (
@@ -1063,7 +1063,7 @@ export default function Lookup() {
                     <tr>
                       <th>Đường / vị trí</th>
                       <th>Loại đất</th>
-                      <th>Giá NN</th>
+                      <th>Giá công bố</th>
                       <th>QĐ · nguồn</th>
                     </tr>
                   </thead>
@@ -1259,7 +1259,7 @@ export default function Lookup() {
       <div className="grid sm:grid-cols-3 gap-3">
         {[
           { icon: <MapIcon className="w-4 h-4" />, t: 'Địa chính cũ & mới + Bản đồ QH', d: '34 tỉnh sau sáp nhập và 63 tỉnh trước 1/7/2025, bật/tắt lớp quy hoạch trực tiếp trên Google Map thật.' },
-          { icon: <Crosshair className="w-4 h-4" />, t: 'Đủ mọi loại đất (Thổ cư & CLN)', d: 'Tách rõ giá đất ở (ODT/ONT), đất trồng cây lâu năm (CLN), đất lúa, TMD/SKC từ quyết định nhà nước & tin thật.' },
+          { icon: <Crosshair className="w-4 h-4" />, t: 'Đủ mọi loại đất (Thổ cư & CLN)', d: 'Tách rõ giá đất ở (ODT/ONT), đất trồng cây lâu năm (CLN), đất lúa, TMD/SKC từ quyết định địa phương & tin thật.' },
           { icon: <Search className="w-4 h-4" />, t: 'Giá xung quanh theo thời gian thực', d: 'Kết hợp kho đa nguồn (Nhà Tốt, Homedy, Alonhadat, Mogi) và truy vấn trực tiếp theo toạ độ từng xã/phường.' },
         ].map((f) => (
           <div key={f.t} className="panel-flat p-4 sm:p-5">

@@ -1,5 +1,5 @@
 /**
- * Chuỗi 3 agent tra bảng giá đất nhà nước (toàn quốc) — hỗ trợ cào sâu không giới hạn theo từng nhóm loại đất.
+ * Chuỗi 3 agent tra bảng giá đất công bố (toàn quốc) — hỗ trợ cào sâu không giới hạn theo từng nhóm loại đất.
  *
  *   Agent 1 (pháp lý)  : tìm quyết định / nghị quyết ban hành bảng giá đất đang áp dụng (UBND, HĐND, Sở TN&MT, VBPL)
  *   Agent 2 (bóc bảng) : đọc từng văn bản, trích các dòng giá theo khu vực & ĐỦ CÁC LOẠI ĐẤT (ODT/ONT, CLN, HNK, LUC, TMD, SKC)
@@ -91,7 +91,7 @@ function toNumber(v: unknown): number {
   return NaN;
 }
 
-/** Giá đ/m² hợp lý cho bảng giá nhà nước: 50 nghìn – 1,5 tỷ (Bất biến I12). Ngoài khoảng này là lỗi đơn vị. */
+/** Giá đ/m² hợp lý cho bảng giá đất công bố: 50 nghìn – 1,5 tỷ (Bất biến I12). Ngoài khoảng này là lỗi đơn vị. */
 function plausiblePrice(v: number): boolean {
   return Number.isFinite(v) && v >= 50_000 && v <= 1_500_000_000;
 }
