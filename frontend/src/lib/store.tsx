@@ -33,10 +33,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     setError(null);
     try {
-      // Chỉ tải trang mẫu nhẹ khi mở app (kho hiện có >155k bảng giá & >28k tin); tra cứu chi tiết gọi /api/search trực tiếp D1
+      // Chỉ lấy tổng số dòng (perPage=1) khi mở app — vừa bảo mật chống lộ dữ liệu thô, vừa tiết kiệm D1 rows_read.
+      // Tra cứu chi tiết gọi trực tiếp các API có index & phân quyền (/api/search, /api/land-prices/lookup, /api/market/recent).
       const [lsPage, lpPage] = await Promise.all([
-        fetchPage<Listing>('listings', 1, 200, '', '-created'),
-        fetchPage<LandPrice>('land_prices', 1, 500, 'is_sample = false', '-created'),
+        fetchPage<Listing>('listings', 1, 1, '', '-created'),
+        fetchPage<LandPrice>('land_prices', 1, 1, 'is_sample = false', '-created'),
       ]);
       setListings(lsPage.items);
       setListingsTotal(lsPage.totalItems);

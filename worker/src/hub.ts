@@ -85,10 +85,10 @@ function fmtVndM2(v: number): string {
 // ============================================================================
 const LAND_CODE_RE = /\b(ODT|ONT|CLN|LUC|HNK|LUK|LUN|BHK|NTS|RSX|RDD|RPH|TMD|SKC|SKN|SKS|OTC|TSC|DGT|DTL|DTT|CCC|KHAC)\b/i;
 
-export async function searchAllApi(env: HubEnv, url: URL): Promise<Response> {
+export async function searchAllApi(env: HubEnv, url: URL, isSuperAdmin = false): Promise<Response> {
   const cache = (caches as unknown as { default?: Cache }).default;
   const cacheKey = new Request(url.toString(), { method: 'GET' });
-  if (cache) {
+  if (cache && !isSuperAdmin) {
     const hit = await cache.match(cacheKey);
     if (hit) return hit;
   }
@@ -99,7 +99,8 @@ export async function searchAllApi(env: HubEnv, url: URL): Promise<Response> {
   const ward = (url.searchParams.get('ward') || '').trim();
   const landType = (url.searchParams.get('land_type') || '').trim().toUpperCase();
   const landGroup = (url.searchParams.get('land_group') || '').trim().toLowerCase();
-  const limit = Math.min(80, Math.max(5, Number(url.searchParams.get('limit') || 50)));
+  const maxLim = isSuperAdmin ? 80 : 25;
+  const limit = Math.min(maxLim, Math.max(5, Number(url.searchParams.get('limit') || 25)));
 
   // Chặn truy vấn rỗng quét sạch 157k dòng land_prices
   if (!q && !province && !district && !ward && !landType && !landGroup) {
@@ -251,11 +252,11 @@ const LAND_TYPE_FULL_ALIASES: Record<string, string[]> = {
 
 /**
  * GET /api/land-prices/lookup — Tra cứu trực tiếp kho 521.714+ dòng bảng giá đất nhà nước (34/34 tỉnh)
- * Dùng INDEX `idx_lp_sample_prov(is_sample, province)` + Edge Cache 15 phút (0 full-table scan!)
+ * Dùng INDEX `idx_lp_sample_prov(is_sample, province)` + Edge Cache 15 phút + khóa chống cào hàng loạt cho user thường!
  */
-export async function landPricesLookupApi(env: HubEnv, url: URL): Promise<Response> {
+export async function landPricesLookupApi(env: HubEnv, url: URL, isSuperAdmin = false): Promise<Response> {
   const cache = (caches as unknown as { default?: Cache }).default;
-  const cacheKey = new Request(url.toString(), { method: 'GET' });
+  const cacheKey = new Request(url.toString() + (isSuperAdmin ? '&_sa=1' : ''), { method: 'GET' });
   if (cache) {
     const hit = await cache.match(cacheKey);
     if (hit) return hit;
@@ -266,8 +267,11 @@ export async function landPricesLookupApi(env: HubEnv, url: URL): Promise<Respon
   const rawLt = (url.searchParams.get('land_type') || '').trim();
   const period = (url.searchParams.get('period') || 'all').trim().toLowerCase();
   const sort = (url.searchParams.get('sort') || 'price_desc').trim().toLowerCase();
-  const page = Math.min(50, Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1));
-  const limit = Math.min(60, Math.max(10, parseInt(url.searchParams.get('limit') || '30', 10) || 30));
+  // Chống cào hàng loạt: user thường chỉ xem tối đa 5 trang × 25 dòng/lần lọc (125 dòng), bắt buộc gõ từ khóa cụ thể để tìm sâu
+  const maxPage = isSuperAdmin ? 50 : 5;
+  const maxLimit = isSuperAdmin ? 60 : 25;
+  const page = Math.min(maxPage, Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1));
+  const limit = Math.min(maxLimit, Math.max(10, parseInt(url.searchParams.get('limit') || String(maxLimit), 10) || maxLimit));
 
   // Luôn khóa theo 1 tỉnh chuẩn để đi qua index `idx_lp_sample_prov` (tránh quét 521k dòng!)
   const canonProv = canonicalProvince(rawProv || 'Thành phố Hồ Chí Minh');
@@ -295,17 +299,21 @@ export async function landPricesLookupApi(env: HubEnv, url: URL): Promise<Respon
   }
 
   if (q) {
-    const like = `%${q}%`;
+    // Bỏ tiền tố "Đường / Phố" nếu user gõ thừa để khớp cả "Nguyễn Đình Chiểu" lẫn "Đường Nguyễn Đình Chiểu"
+    const cleanQ = q.replace(/^(?:đường|duong|phố|pho)\s+/i, '').trim() || q;
+    const like = `%${cleanQ}%`;
     where.push('(road LIKE ? OR ward LIKE ? OR district_old LIKE ? OR segment LIKE ? OR province_old LIKE ? OR decision_no LIKE ?)');
     params.push(like, like, like, like, like, like);
   }
 
+  // Luôn ưu tiên bảng giá 2026 lên đầu trước bảng giá 2020-2025
+  const is2026Expr = `CASE WHEN effective_date LIKE '2026%' OR decision_no LIKE '%/2025/NQ%' OR decision_no LIKE '%/2026/NQ%' THEN 0 ELSE 1 END`;
   const orderSql =
     sort === 'price_asc'
-      ? 'price_per_m2 ASC, road ASC'
+      ? `${is2026Expr} ASC, price_per_m2 ASC, road ASC`
       : sort === 'road_asc'
-        ? 'road ASC, price_per_m2 DESC'
-        : 'price_per_m2 DESC, road ASC';
+        ? `${is2026Expr} ASC, road ASC, price_per_m2 DESC`
+        : `${is2026Expr} ASC, price_per_m2 DESC, road ASC`;
 
   const whereSql = where.join(' AND ');
   const offset = (page - 1) * limit;
@@ -350,7 +358,8 @@ export async function landPricesLookupApi(env: HubEnv, url: URL): Promise<Respon
     page,
     limit,
     total,
-    total_pages: Math.max(1, Math.ceil(total / limit)),
+    total_pages: Math.min(maxPage, Math.max(1, Math.ceil(total / limit))),
+    capped_for_security: !isSuperAdmin && Math.ceil(total / limit) > maxPage,
     stats: {
       count: total,
       count_2026: Number(aggRes?.n_2026 || 0),
@@ -360,7 +369,12 @@ export async function landPricesLookupApi(env: HubEnv, url: URL): Promise<Respon
       p25_price: total <= 2000 && sortedPrices.length ? Math.round(percentile(sortedPrices, 0.25)) : 0,
       p75_price: total <= 2000 && sortedPrices.length ? Math.round(percentile(sortedPrices, 0.75)) : 0,
     },
-    items: itemsRes.results || [],
+    items: (itemsRes.results || []).map((row) => {
+      if (isSuperAdmin) return row;
+      // Ẩn tham số trang cào nội bộ (?page=... / ?trang=...) với user thường
+      const su = String(row.source_url || '').replace(/[?&](?:page|trang|pageIndex)=\d+/gi, '');
+      return { ...row, source_url: su };
+    }),
   };
 
   const resp = new Response(JSON.stringify(payload), {
@@ -368,8 +382,92 @@ export async function landPricesLookupApi(env: HubEnv, url: URL): Promise<Respon
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'public, max-age=300, s-maxage=900',
+      'X-Robots-Tag': 'noindex, nofollow',
     },
   });
+  if (cache) {
+    try { await cache.put(cacheKey, resp.clone()); } catch { /* ignore */ }
+  }
+  return resp;
+}
+
+/**
+ * GET /api/market/recent — Danh sách tin rao gần nhất đã chuẩn hóa tách riêng Đất ở / Nông nghiệp / Nhà phố / Căn hộ
+ * Dùng index `idx_listings_prov_group_price`, chống cào (tối đa 30 tin/lần gọi), Edge Cache 10 phút.
+ */
+export async function recentListingsApi(env: HubEnv, url: URL): Promise<Response> {
+  const cache = (caches as unknown as { default?: Cache }).default;
+  const cacheKey = new Request(url.toString(), { method: 'GET' });
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) return hit;
+  }
+
+  const rawProv = (url.searchParams.get('province') || '').trim();
+  const district = (url.searchParams.get('district') || '').trim();
+  const ward = (url.searchParams.get('ward') || '').trim();
+  const landGroup = (url.searchParams.get('land_group') || '').trim().toLowerCase();
+  const landType = (url.searchParams.get('land_type') || '').trim().toUpperCase();
+  const q = (url.searchParams.get('q') || '').trim();
+  const limit = Math.min(30, Math.max(6, parseInt(url.searchParams.get('limit') || '24', 10) || 24));
+
+  const canonProv = canonicalProvince(rawProv || 'Thành phố Hồ Chí Minh');
+  const aliases = provinceDbAliases(canonProv);
+
+  const where: string[] = [
+    `province_new IN (${aliases.map(() => '?').join(',')})`,
+    'price_per_m2 >= 20000',
+    'price_per_m2 <= 3000000000',
+  ];
+  const params: unknown[] = [...aliases];
+
+  if (landGroup && landGroup !== 'all') {
+    where.push('land_group = ?');
+    params.push(landGroup);
+  }
+  if (landType) {
+    where.push('UPPER(land_type) = ?');
+    params.push(landType);
+  }
+  if (district) {
+    const dClean = district.replace(/^(quận|huyện|thị xã|thành phố|tp\.?)\s+/i, '').trim();
+    if (dClean) {
+      where.push('(district LIKE ? OR addr LIKE ?)');
+      params.push(`%${dClean}%`, `%${dClean}%`);
+    }
+  }
+  if (ward) {
+    const wClean = ward.replace(/^(phường|xã|thị trấn)\s+/i, '').trim();
+    if (wClean) {
+      where.push('(ward LIKE ? OR addr LIKE ?)');
+      params.push(`%${wClean}%`, `%${wClean}%`);
+    }
+  }
+  if (q) {
+    const like = `%${q}%`;
+    where.push('(title LIKE ? OR addr LIKE ?)');
+    params.push(like, like);
+  }
+
+  const res = await env.DB.prepare(
+    `SELECT id, source, url, title, addr, district, ward, land_type, land_group, area_m2, price_vnd, price_per_m2, image, collected_at
+     FROM listings WHERE ${where.join(' AND ')}
+     ORDER BY collected_at DESC, rowid DESC LIMIT ?`,
+  )
+    .bind(...params, limit)
+    .all<Record<string, unknown>>();
+
+  const resp = new Response(
+    JSON.stringify({ ok: true, province: canonProv, land_group: landGroup || 'all', items: res.results || [] }),
+    {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'public, max-age=300, s-maxage=600',
+        'X-Robots-Tag': 'noindex, nofollow',
+      },
+    },
+  );
   if (cache) {
     try { await cache.put(cacheKey, resp.clone()); } catch { /* ignore */ }
   }

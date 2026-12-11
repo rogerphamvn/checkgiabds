@@ -49,12 +49,15 @@ type ServerSearchRes = {
 const FALLBACK_GROUPS = [
   { code: 'o', label: 'Đất ở (ODT / ONT)' },
   { code: 'nn', label: 'Đất nông nghiệp (CLN / LUC / RSX)' },
-  { code: 'nha', label: 'Nhà ở / Căn hộ' },
+  { code: 'nha', label: 'Nhà phố / Biệt thự (NHA)' },
+  { code: 'can_ho', label: 'Căn hộ chung cư (CHCC)' },
   { code: 'khac', label: 'Đất thương mại / SX / Khác' },
 ];
 const FALLBACK_TYPES = [
   { code: 'ODT', label: 'ODT · Đất ở tại đô thị' },
   { code: 'ONT', label: 'ONT · Đất ở tại nông thôn' },
+  { code: 'NHA', label: 'NHA · Nhà phố / Biệt thự' },
+  { code: 'CHCC', label: 'CHCC · Căn hộ chung cư' },
   { code: 'CLN', label: 'CLN · Đất trồng cây lâu năm' },
   { code: 'TMD', label: 'TMD · Thương mại dịch vụ' },
   { code: 'SKC', label: 'SKC · Sản xuất kinh doanh' },
@@ -90,9 +93,12 @@ export default function Market() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  // Tìm kiếm trực tiếp trên toàn bộ kho D1 (155k+ bảng giá NN + 28.5k+ tin rao) — sửa dứt điểm Hình 4
+  // Tìm kiếm trực tiếp trên toàn bộ kho D1 (521k+ bảng giá NN + 66.5k+ tin rao)
   const [srvBusy, setSrvBusy] = useState(false);
   const [srvRes, setSrvRes] = useState<ServerSearchRes | null>(null);
+  // Tin rao gần nhất truy vấn trực tiếp D1 theo đúng nhóm đất đã chuẩn hoá (tách riêng Đất ở / Nông nghiệp / Nhà phố / Căn hộ)
+  const [liveRecent, setLiveRecent] = useState<ListingRow[] | null>(null);
+  const [recentBusy, setRecentBusy] = useState(false);
 
   useEffect(() => {
     fetch('/data/v2/index.json')
@@ -187,7 +193,56 @@ export default function Market() {
 
   const maxN = rows.reduce((m, r) => Math.max(m, r.n), 0);
 
+  // Tải danh sách tin gần nhất chuẩn hoá từ /api/market/recent để khớp 100% với nhóm đất đang chọn (không lẫn Căn hộ vào Đất ở)
+  useEffect(() => {
+    if (!provMeta?.name) return;
+    let alive = true;
+    setRecentBusy(true);
+    const qs = new URLSearchParams({ province: provMeta.name, limit: '24' });
+    if (district) qs.set('district', district);
+    if (ward) qs.set('ward', ward);
+    if (group) qs.set('land_group', group);
+    if (landType) qs.set('land_type', landType);
+    fetch(`/api/market/recent?${qs.toString()}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { ok?: boolean; items?: ServerListingRow[] } | null) => {
+        if (!alive) return;
+        if (d?.ok && Array.isArray(d.items)) {
+          setLiveRecent(
+            d.items.map((x) => ({
+              id: x.id,
+              u: x.url,
+              t: x.title,
+              a: x.addr || [x.ward, x.district, x.province_new].filter(Boolean).join(', '),
+              w: x.ward,
+              d: x.district,
+              lt: x.land_type || 'KHAC',
+              g: x.land_group || 'khac',
+              ar: Number(x.area_m2 || 0),
+              p: Number(x.price_vnd || 0),
+              pm: Number(x.price_per_m2 || 0),
+              at: x.collected_at,
+              img: x.image,
+              src: x.source,
+            })),
+          );
+        } else {
+          setLiveRecent(null);
+        }
+      })
+      .catch(() => {
+        if (alive) setLiveRecent(null);
+      })
+      .finally(() => {
+        if (alive) setRecentBusy(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [provMeta?.name, district, ward, group, landType]);
+
   const listings = useMemo<ListingRow[]>(() => {
+    if (liveRecent !== null && !q.trim()) return liveRecent;
     if (!pf) return [];
     const qf = fold(q.trim());
     return pf.listings
@@ -200,7 +255,7 @@ export default function Market() {
         return true;
       })
       .slice(0, 60);
-  }, [pf, district, ward, group, landType, q]);
+  }, [liveRecent, pf, district, ward, group, landType, q]);
 
   const scopeAgg = useMemo(() => {
     if (!pf) return null;
@@ -343,6 +398,10 @@ export default function Market() {
           initialLandGroup={group || 'all'}
           compact
           onDistrictClear={district ? () => { setDistrict(''); setWard(''); } : undefined}
+          onLandGroupChange={(g) => {
+            setGroup(g === 'all' ? '' : g);
+            setLandType('');
+          }}
         />
       )}
 
@@ -541,38 +600,45 @@ export default function Market() {
         </div>
       </Panel>
 
-      {!isSearching && listings.length > 0 && (
+      {!isSearching && (recentBusy || listings.length > 0) && (
         <Panel>
-          <SectionTitle kicker="Tin rao thật trong tỉnh đang chọn" title={`${listings.length} tin gần nhất`} />
-          <div className="grid gap-2 sm:grid-cols-2">
-            {listings.map((l) => (
-              <a
-                key={l.id || l.u}
-                href={l.u}
-                target="_blank"
-                rel="noreferrer"
-                className="panel-flat p-3 flex gap-3 hover:bg-white/5 transition"
-              >
-                {l.img ? (
-                  <img src={l.img} alt="" loading="lazy" className="w-16 h-16 rounded-lg object-cover shrink-0" />
-                ) : (
-                  <div className="w-16 h-16 rounded-lg bg-white/5 shrink-0" />
-                )}
-                <div className="min-w-0">
-                  <div className="text-mist-100 font-semibold truncate" style={{ fontSize: 'var(--fs-small)' }}>{l.t}</div>
-                  <div className="text-mist-400 truncate" style={{ fontSize: 'var(--fs-micro)' }}>{l.a}</div>
-                  <div className="flex flex-wrap gap-2 mt-1" style={{ fontSize: 'var(--fs-micro)' }}>
-                    <span className="text-gold-400 num">{fmtM2(l.pm)}</span>
-                    <span className="text-mist-300 num">{l.ar} m²</span>
-                    <span className="text-mist-300">{fmtVnd(l.p)}</span>
-                    <span className="chip">{l.lt}</span>
-                    <span className="text-mist-500">{fmtDate(l.at)}</span>
+          <SectionTitle
+            kicker={`Tin rao thật chuẩn hoá · ${group === 'o' ? 'Chỉ Đất ở (ODT/ONT)' : group === 'nn' ? 'Chỉ Đất nông nghiệp' : group === 'nha' ? 'Chỉ Nhà phố / Biệt thự' : group === 'can_ho' ? 'Chỉ Căn hộ chung cư' : 'Tất cả loại BĐS'}`}
+            title={recentBusy ? 'Đang lọc tin gần nhất…' : `${listings.length} tin gần nhất`}
+          />
+          {recentBusy && listings.length === 0 ? (
+            <div className="flex items-center gap-2 text-mist-300 py-3"><Loader2 className="w-4 h-4 animate-spin" /> Đang tải tin rao chuẩn hoá…</div>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {listings.map((l) => (
+                <a
+                  key={l.id || l.u}
+                  href={l.u}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="panel-flat p-3 flex gap-3 hover:bg-white/5 transition"
+                >
+                  {l.img ? (
+                    <img src={l.img} alt="" loading="lazy" className="w-16 h-16 rounded-lg object-cover shrink-0" />
+                  ) : (
+                    <div className="w-16 h-16 rounded-lg bg-white/5 shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-mist-100 font-semibold truncate" style={{ fontSize: 'var(--fs-small)' }}>{l.t}</div>
+                    <div className="text-mist-400 truncate" style={{ fontSize: 'var(--fs-micro)' }}>{l.a}</div>
+                    <div className="flex flex-wrap gap-2 mt-1" style={{ fontSize: 'var(--fs-micro)' }}>
+                      <span className="text-gold-400 num">{fmtM2(l.pm)}</span>
+                      <span className="text-mist-300 num">{l.ar} m²</span>
+                      <span className="text-mist-300">{fmtVnd(l.p)}</span>
+                      <span className="chip">{l.lt}</span>
+                      <span className="text-mist-500">{fmtDate(l.at)}</span>
+                    </div>
                   </div>
-                </div>
-                <ExternalLink className="w-3.5 h-3.5 text-mist-500 ml-auto shrink-0" />
-              </a>
-            ))}
-          </div>
+                  <ExternalLink className="w-3.5 h-3.5 text-mist-500 ml-auto shrink-0" />
+                </a>
+              ))}
+            </div>
+          )}
         </Panel>
       )}
 

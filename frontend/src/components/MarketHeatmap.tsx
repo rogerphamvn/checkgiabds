@@ -180,7 +180,8 @@ const GROUP_OPTIONS = [
   { key: 'all', label: 'Tất cả loại đất' },
   { key: 'o', label: 'Đất ở (ODT/ONT)' },
   { key: 'nn', label: 'Nông nghiệp (CLN)' },
-  { key: 'nha', label: 'Nhà ở / Căn hộ' },
+  { key: 'nha', label: 'Nhà phố' },
+  { key: 'can_ho', label: 'Căn hộ' },
 ];
 
 const WIN_OPTIONS: { key: '7d' | '14d' | '30d'; label: string }[] = [

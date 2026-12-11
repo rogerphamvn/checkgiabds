@@ -20,6 +20,7 @@ import {
   listMcpTokensApi,
   listNewsApi,
   listProvidersApi,
+  recentListingsApi,
   refreshHotNews,
   runDeepResearchApi,
   saveProviderApi,
@@ -104,9 +105,30 @@ const TOKEN_TTL = 7 * 24 * 3600; // 7 ngày
 const SEC_HEADERS: Record<string, string> = {
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'X-Content-Type-Options': 'nosniff',
+  'X-Robots-Tag': 'noindex, nofollow',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Cache-Control': 'no-store',
 };
+
+function isSameOriginBrowser(req: Request, url: URL): boolean {
+  const sfs = (req.headers.get('Sec-Fetch-Site') || '').toLowerCase();
+  if (sfs === 'same-origin') return true;
+  if (sfs && sfs !== 'same-origin') return false;
+  const host = url.host.toLowerCase();
+  const origin = req.headers.get('Origin') || '';
+  if (origin) {
+    try {
+      if (new URL(origin).host.toLowerCase() === host) return true;
+    } catch { /* ignore */ }
+  }
+  const ref = req.headers.get('Referer') || '';
+  if (ref) {
+    try {
+      if (new URL(ref).host.toLowerCase() === host) return true;
+    } catch { /* ignore */ }
+  }
+  return false;
+}
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -1470,6 +1492,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   const isHeavyRead =
     path === '/api/search' ||
     path === '/api/land-prices/lookup' ||
+    path === '/api/market/recent' ||
     path === '/api/area-drilldown' ||
     path === '/api/price-history' ||
     path === '/api/market-heatmap' ||
@@ -1479,6 +1502,23 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     const { success } = await env.HEAVY_LIMITER.limit({ key: `heavy:${clientIp}` });
     if (!success) return err(429, 'Giới hạn 15 lượt truy vấn dữ liệu/phút để bảo vệ hệ thống. Vui lòng chờ vài giây.');
   }
+
+  // ---- ANTI-SCRAPE SHIELD: Chặn tuyệt đối tool/script ngoài cào trực tiếp API dữ liệu (chỉ cho trình duyệt same-origin hoặc Super Admin)
+  const isProtectedDataApi =
+    path === '/api/land-prices/lookup' ||
+    path === '/api/search' ||
+    path === '/api/market/recent' ||
+    path === '/api/area-drilldown' ||
+    path === '/api/wards' ||
+    path === '/api/parcel' ||
+    path === '/parcel';
+  if (isProtectedDataApi && m === 'GET' && !isSameOriginBrowser(req, url)) {
+    const uCheck = await authUser(req, env);
+    if (!isAdmin(uCheck, env)) {
+      return err(403, 'Truy cập dữ liệu trực tiếp từ bên ngoài bị từ chối. Vui lòng sử dụng giao diện chính thức.');
+    }
+  }
+
   if (path === '/api/expand-maps' && m === 'GET') return expandMapsLink(url);
   if (path === '/api/live-search' && m === 'GET') return liveSearch(url);
   if (path === '/api/tile-proxy' && m === 'GET') return tileProxy(url);
@@ -1488,8 +1528,15 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   if ((path === '/api/parcel' || path === '/parcel') && m === 'GET') return parcelEndpointApi(env, url);
   if (path === '/api/parcels/stats' && m === 'GET') return parcelStatsApi(env);
   if (path === '/api/wards' && m === 'GET') return wardZoningSearchApi(env, url);
-  if (path === '/api/search' && m === 'GET') return searchAllApi(env, url);
-  if (path === '/api/land-prices/lookup' && m === 'GET') return landPricesLookupApi(env, url);
+  if (path === '/api/search' && m === 'GET') {
+    const u = await authUser(req, env);
+    return searchAllApi(env, url, isAdmin(u, env));
+  }
+  if (path === '/api/land-prices/lookup' && m === 'GET') {
+    const u = await authUser(req, env);
+    return landPricesLookupApi(env, url, isAdmin(u, env));
+  }
+  if (path === '/api/market/recent' && m === 'GET') return recentListingsApi(env, url);
   if (path === '/api/news' && m === 'GET') return listNewsApi(env, url);
   if (path === '/api/changelog' && m === 'GET') return listChangelogApi(env);
   if (path === '/api/track' && m === 'POST') return trackEventApi(env, req);
@@ -1588,8 +1635,33 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (!rm || !COLLECTIONS[rm[1]]) return err(404, "The requested resource wasn't found.");
   const [, collection, id] = rm;
 
-  // đọc: mở cho mọi người (listRule/viewRule = "") — có Edge Cache & chặn phân trang ẩn danh sâu
-  if (m === 'GET' || m === 'HEAD') return id ? getRecord(env, collection, id) : listRecords(env, collection, url, req);
+  // Đọc bảng thô (listings / land_prices / agent_runs / saved_points):
+  // BẢO MẬT CHỐNG CÀO 100%: Cả khách chưa đăng nhập lẫn user thường KHÔNG thể đọc/cào bảng thô (chỉ Super Admin được đọc).
+  // Ngoại lệ duy nhất: perPage <= 1 & page === 1 trên listings/land_prices chỉ trả về tổng số dòng (items: []) cho thống kê UI & kiểm tra sống.
+  if (m === 'GET' || m === 'HEAD') {
+    const uRead = await authUser(req, env);
+    if (isAdmin(uRead, env)) {
+      return id ? getRecord(env, collection, id) : listRecords(env, collection, url, req);
+    }
+    const reqPerPage = Number(url.searchParams.get('perPage') ?? '30');
+    const reqPage = Number(url.searchParams.get('page') ?? '1');
+    if (!id && (collection === 'listings' || collection === 'land_prices') && reqPage === 1 && reqPerPage <= 1) {
+      const fullRes = await listRecords(env, collection, url, req);
+      try {
+        const body = (await fullRes.json()) as { page?: number; perPage?: number; totalItems?: number; totalPages?: number };
+        return json({
+          page: 1,
+          perPage: reqPerPage,
+          totalItems: body.totalItems ?? 0,
+          totalPages: body.totalPages ?? 0,
+          items: [],
+        });
+      } catch {
+        return err(403, 'Chỉ Super Admin mới được truy cập trực tiếp kho dữ liệu thô.');
+      }
+    }
+    return err(403, 'Kho dữ liệu được bảo vệ chống trích xuất tự động. Vui lòng tra cứu trên giao diện chính thức.');
+  }
 
   // ghi: chỉ tài khoản quản trị (create/update/deleteRule = @request.auth.email = ADMIN_EMAIL)
   const u = await authUser(req, env);
@@ -1612,6 +1684,27 @@ export default {
         console.error('api error', req.method, url.pathname, (e as Error).message);
         return err(500, 'Something went wrong while processing your request.');
       }
+    }
+    // Bảo vệ các file JSON tỉnh (/data/v2/prov/*) khỏi việc tải/cào trực tiếp từ script ngoài
+    if (url.pathname.startsWith('/data/v2/prov/')) {
+      const botBlocked = checkBotShield(req, url.pathname);
+      if (botBlocked) return botBlocked;
+      if (!isSameOriginBrowser(req, url)) {
+        const u = await authUser(req, env);
+        if (!isAdmin(u, env)) {
+          return err(403, 'Dữ liệu tỉnh được bảo vệ chống tải hàng loạt.');
+        }
+      }
+      const clientIp = req.headers.get('CF-Connecting-IP') || 'unknown';
+      if (env.API_LIMITER) {
+        const { success } = await env.API_LIMITER.limit({ key: `prov:${clientIp}` });
+        if (!success) return err(429, 'Quá nhiều yêu cầu dữ liệu tỉnh trong 1 phút.');
+      }
+      const assetRes = await env.ASSETS.fetch(req);
+      const h = new Headers(assetRes.headers);
+      h.set('X-Robots-Tag', 'noindex, nofollow');
+      h.set('Cache-Control', 'private, max-age=300');
+      return new Response(assetRes.body, { status: assetRes.status, statusText: assetRes.statusText, headers: h });
     }
     return env.ASSETS.fetch(req);
   },

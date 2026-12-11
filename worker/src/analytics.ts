@@ -199,6 +199,7 @@ function matchesGroup(rowGroup: string | null | undefined, filterGroup: string):
   if (filterGroup === 'o') return g === 'o';
   if (filterGroup === 'nn') return g === 'nn';
   if (filterGroup === 'nha') return g === 'nha';
+  if (filterGroup === 'can_ho') return g === 'can_ho';
   if (filterGroup === 'pnn') return g === 'pnn' || g === 'khac';
   return g === filterGroup;
 }
@@ -492,32 +493,34 @@ export async function priceHistoryApi(env: Env, url: URL, req?: Request): Promis
     }
   }
 
-  // Bổ sung các mốc snapshot tương lai từ price_snapshots (khi Rada 5 ngày chạy định kỳ)
-  try {
-    const snapRes = await env.DB.prepare(
-      'SELECT snapshot_date, province, district, median_price, p25, p75, n_listings FROM price_snapshots WHERE land_group = ? ORDER BY snapshot_date ASC',
-    )
-      .bind(landGroup)
-      .all<{ snapshot_date: string; province: string; district: string; median_price: number; p25: number; p75: number; n_listings: number }>();
-    for (const s of snapRes.results || []) {
-      const sMs = parseIsoDate(s.snapshot_date);
-      if (!Number.isFinite(sMs) || sMs <= maxMs) continue;
-      if (targetProv && canonicalProvince(s.province) !== targetProv) continue;
-      if (effectiveDist && normStr(s.district) !== normStr(effectiveDist)) continue;
-      if (!effectiveDist && s.district) continue;
-      const key = bucket === 'month' ? s.snapshot_date.slice(0, 7) : s.snapshot_date;
-      if (!map.has(key) && s.median_price >= 20000) {
-        map.set(key, {
-          key,
-          label: bucket === 'month' ? fmtMonthLabel(key) : fmtShortDate(sMs),
-          fromMs: sMs,
-          toMs: sMs,
-          vals: [s.p25 || s.median_price, s.median_price, s.p75 || s.median_price],
-        });
+  // Bổ sung các mốc snapshot tương lai từ price_snapshots (chỉ ghép cho cấp tỉnh/quận — KHÔNG ghép snapshot cấp quận vào biểu đồ phường/đường)
+  if (!effectiveWard && !effectiveRoad) {
+    try {
+      const snapRes = await env.DB.prepare(
+        'SELECT snapshot_date, province, district, median_price, p25, p75, n_listings FROM price_snapshots WHERE land_group = ? ORDER BY snapshot_date ASC',
+      )
+        .bind(landGroup)
+        .all<{ snapshot_date: string; province: string; district: string; median_price: number; p25: number; p75: number; n_listings: number }>();
+      for (const s of snapRes.results || []) {
+        const sMs = parseIsoDate(s.snapshot_date);
+        if (!Number.isFinite(sMs) || sMs <= maxMs) continue;
+        if (targetProv && canonicalProvince(s.province) !== targetProv) continue;
+        if (effectiveDist && normStr(s.district) !== normStr(effectiveDist)) continue;
+        if (!effectiveDist && s.district) continue;
+        const key = bucket === 'month' ? s.snapshot_date.slice(0, 7) : s.snapshot_date;
+        if (!map.has(key) && s.median_price >= 20000) {
+          map.set(key, {
+            key,
+            label: bucket === 'month' ? fmtMonthLabel(key) : fmtShortDate(sMs),
+            fromMs: sMs,
+            toMs: sMs,
+            vals: [s.p25 || s.median_price, s.median_price, s.p75 || s.median_price],
+          });
+        }
       }
+    } catch {
+      /* bảng price_snapshots tuỳ chọn */
     }
-  } catch {
-    /* bảng price_snapshots tuỳ chọn */
   }
 
   const allPoints = [...map.values()]

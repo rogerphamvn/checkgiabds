@@ -17,13 +17,15 @@ type Props = {
   title?: string;
   compact?: boolean;
   onDistrictClear?: () => void;
+  onLandGroupChange?: (group: string) => void;
 };
 
 const GROUPS = [
   { key: 'all', label: 'Tất cả' },
   { key: 'o', label: 'Đất ở' },
   { key: 'nn', label: 'Nông nghiệp' },
-  { key: 'nha', label: 'Nhà / CH' },
+  { key: 'nha', label: 'Nhà phố' },
+  { key: 'can_ho', label: 'Căn hộ' },
 ];
 
 const BUCKETS: { key: 'week' | 'day' | 'month'; label: string }[] = [
@@ -41,6 +43,7 @@ export default function PriceHistoryChart({
   title,
   compact = false,
   onDistrictClear,
+  onLandGroupChange,
 }: Props) {
   const [landGroup, setLandGroup] = useState(initialLandGroup);
   const [bucket, setBucket] = useState<'week' | 'day' | 'month'>('week');
@@ -185,7 +188,10 @@ export default function PriceHistoryChart({
             <button
               key={g.key}
               type="button"
-              onClick={() => setLandGroup(g.key)}
+              onClick={() => {
+                setLandGroup(g.key);
+                onLandGroupChange?.(g.key);
+              }}
               className={`chip ${landGroup === g.key ? 'chip-gold' : ''}`}
             >
               {g.label}
