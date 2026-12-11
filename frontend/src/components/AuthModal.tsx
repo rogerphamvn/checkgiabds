@@ -135,11 +135,11 @@ export function AuthModal({ onOpenLegal }: { onOpenLegal?: (t: 'privacy' | 'term
         </button>
 
         <div className="mb-4 flex items-center gap-3 pr-8">
-          <div className="brand-mark w-10 h-10 shrink-0" aria-hidden>
-            <img src="/assets/brand-logo.png" alt="Định Giá Đất" width={40} height={40} className="w-full h-full object-cover block" />
+          <div className="brand-mark w-9 h-9 shrink-0" aria-hidden>
+            <img src="/favicon.svg" alt="Định Giá Đất" width={36} height={36} className="w-full h-full block" />
           </div>
           <div className="min-w-0">
-            <div className="label-xs text-gold-400/90">Định Giá Đất · Địa chính 34 tỉnh</div>
+            <div className="label-xs text-mist-400">Định Giá Đất</div>
             <h2 id="auth-modal-title" className="font-display font-bold text-mist-50 mt-0.5 leading-tight" style={{ fontSize: 'var(--fs-heading)' }}>
               {mode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản mới'}
             </h2>

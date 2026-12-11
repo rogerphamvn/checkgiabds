@@ -273,15 +273,15 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
   .brand-mark {
     display: flex; align-items: center; justify-content: center;
     overflow: hidden;
-    background: #07100D;
-    border-radius: 11px;
-    box-shadow: 0 8px 22px -8px rgba(232, 180, 74, 0.45), 0 0 0 1px rgba(232, 180, 74, 0.28);
-    transition: transform 0.24s var(--ease-out-expo), box-shadow 0.24s var(--ease-out-expo);
+    background: #0B1511;
+    border-radius: 10px;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+    transition: transform 0.2s var(--ease-out-expo), box-shadow 0.2s var(--ease-out-expo);
   }
   .brand-mark:hover,
   .group:hover .brand-mark {
-    transform: translateY(-1px) scale(1.03);
-    box-shadow: 0 12px 28px -8px rgba(232, 180, 74, 0.65), 0 0 0 1px rgba(246, 210, 126, 0.52);
+    transform: translateY(-1px);
+    box-shadow: 0 0 0 1px rgba(235, 192, 99, 0.42);
   }
 
   .nav-group-label {
