@@ -16,6 +16,7 @@ import {
   deleteMcpTokenApi,
   deleteProviderApi,
   handleMcpApi,
+  landPricesLookupApi,
   listMcpTokensApi,
   listNewsApi,
   listProvidersApi,
@@ -1468,6 +1469,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   }
   const isHeavyRead =
     path === '/api/search' ||
+    path === '/api/land-prices/lookup' ||
     path === '/api/area-drilldown' ||
     path === '/api/price-history' ||
     path === '/api/market-heatmap' ||
@@ -1487,6 +1489,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === '/api/parcels/stats' && m === 'GET') return parcelStatsApi(env);
   if (path === '/api/wards' && m === 'GET') return wardZoningSearchApi(env, url);
   if (path === '/api/search' && m === 'GET') return searchAllApi(env, url);
+  if (path === '/api/land-prices/lookup' && m === 'GET') return landPricesLookupApi(env, url);
   if (path === '/api/news' && m === 'GET') return listNewsApi(env, url);
   if (path === '/api/changelog' && m === 'GET') return listChangelogApi(env);
   if (path === '/api/track' && m === 'POST') return trackEventApi(env, req);

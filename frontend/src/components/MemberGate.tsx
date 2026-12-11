@@ -1,7 +1,7 @@
 import { CheckCircle2, Lock, LogIn, ShieldCheck, Sparkles } from 'lucide-react';
 import { useAdmin } from '../lib/auth';
 
-type GateFeature = 'project' | 'zoning' | 'market' | 'atlas' | 'news';
+type GateFeature = 'project' | 'zoning' | 'market' | 'land' | 'atlas' | 'news';
 
 const META: Record<
   GateFeature,
@@ -20,29 +20,40 @@ const META: Record<
     bullets: [
       'Lưu tối đa 3 hồ sơ dự án cá nhân miễn phí',
       'Xuất video hồ sơ định giá gửi khách qua Zalo / TikTok',
-      'Đồng bộ dữ liệu thật từ 33.300+ tin rao & 157.551 đoạn đường giá NN',
+      'Đồng bộ dữ liệu thật từ 66.500+ tin rao & 521.714 đoạn đường giá NN',
     ],
     previewImg: '/assets/hero-project-maquette.jpg',
   },
   zoning: {
-    badge: 'Bản đồ quy hoạch · 3.675 lớp công khai',
-    title: 'Đăng nhập để mở 3.675 lớp Quy hoạch trên Google Vệ tinh',
-    subtitle: 'Chồng lớp quy hoạch sử dụng đất trực tiếp lên ảnh Google Vệ tinh sắc nét, kéo độ mờ 0%–100% và soi thông tin thửa GIS.',
+    badge: 'Bản đồ quy hoạch · 5.070 lớp · 32,8M thửa',
+    title: 'Đăng nhập để mở 5.070 lớp Quy hoạch & 32,8 triệu Thửa đất',
+    subtitle: 'Chồng lớp quy hoạch sử dụng đất trực tiếp lên ảnh Google Vệ tinh sắc nét, kéo độ mờ 0%–100% và bấm xem diện tích, ranh thửa & cờ QHXD.',
     bullets: [
-      'Mở đầy đủ 3.675 lớp quy hoạch phủ 34/34 tỉnh/thành mới',
-      '15 lượt bấm soi thông tin thửa đất & ký hiệu ODT/ONT/CLN mỗi ngày',
+      'Mở đầy đủ 5.070 lớp quy hoạch & 14.440 phường/xã phủ 34/34 tỉnh/thành',
+      'Tra diện tích, ranh giới thửa & báo cáo định giá 3 khối trên 32,8 triệu thửa đất',
       'Chuyển thẳng từ điểm vừa bấm trên bản đồ sang định giá 1 chạm',
     ],
     previewImg: '/assets/landing-zoning-layers.jpg',
   },
   market: {
-    badge: 'Bảng giá thị trường & Nhà nước · 190.800+ bản ghi',
-    title: 'Đăng nhập để tra cứu 157.551 đoạn đường & 33.300+ tin thị trường',
-    subtitle: 'Tra chi tiết giá theo từng tuyến đường, phường/xã và mã loại đất (ODT, ONT, CLN, LUC, TMD, SKC) kèm biểu đồ biên độ 3 đường.',
+    badge: 'Bảng giá thị trường · 66.500+ tin rao thật',
+    title: 'Đăng nhập để tra cứu 66.500+ tin thị trường & biểu đồ 3 đường',
+    subtitle: 'Tra chi tiết giá rao bán thực tế theo từng tuyến đường, phường/xã và mã loại đất (ODT, ONT, CLN, LUC, TMD, SKC) kèm biểu đồ biên độ 3 đường.',
     bullets: [
       'Tách biệt rõ Bảng giá đất Nhà nước và Trung vị giá thị trường rao bán',
-      'Lọc nhanh 20 lượt/ngày theo tên đường, xã/phường hoặc toàn quốc',
+      'Lọc nhanh theo tên đường, xã/phường hoặc đào sâu 4 cấp Tỉnh → Quận → Phường → Đường',
       'Xem biểu đồ biến động giá cao nhất (P90) · phổ biến · thấp nhất (P10)',
+    ],
+    previewImg: '/assets/hero-terrain.jpg',
+  },
+  land: {
+    badge: 'Bảng giá đất nhà nước · 521.714 đoạn đường · 34/34 tỉnh',
+    title: 'Đăng nhập để tra cứu 521.714 dòng Bảng giá đất Nhà nước',
+    subtitle: 'Tra cứu trực tiếp mức giá VT1–VT5 theo từng tuyến đường, quận/huyện, phường/xã và loại đất (ODT, ONT, TMD, SKC, CLN, LUC…) phủ kín 34/34 tỉnh/thành.',
+    bullets: [
+      '521.714 dòng bảng giá đất nhà nước thật, phủ kín 34/34 tỉnh/thành mới sau sáp nhập',
+      'Tìm tức thì theo tên đường, khu vực, loại đất và lọc riêng bản số hóa 2026',
+      'Đính kèm số Quyết định/Nghị quyết HĐND, giá vị trí 1–5 và liên kết nguồn đối chiếu',
     ],
     previewImg: '/assets/hero-terrain.jpg',
   },

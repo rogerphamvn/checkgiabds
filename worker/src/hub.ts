@@ -233,6 +233,149 @@ export async function searchAllApi(env: HubEnv, url: URL): Promise<Response> {
   return resp;
 }
 
+const LAND_TYPE_FULL_ALIASES: Record<string, string[]> = {
+  ODT: ['ODT', 'Đất ở đô thị (ODT)', 'Đất ở tại đô thị'],
+  ONT: ['ONT', 'Đất ở nông thôn (ONT)', 'Đất ở tại nông thôn'],
+  OTC: ['OTC', 'Đất ở', 'Đất ở (OTC)'],
+  TMD: ['TMD', 'Đất thương mại dịch vụ (TMD)', 'Đất thương mại, dịch vụ'],
+  SKC: ['SKC', 'Đất sản xuất kinh doanh (SKC)', 'Đất sản xuất, kinh doanh phi nông nghiệp'],
+  CLN: ['CLN', 'Đất trồng cây lâu năm (CLN)'],
+  HNK: ['HNK', 'Đất trồng cây hằng năm (HNK)'],
+  LUC: ['LUC', 'Đất trồng lúa (LUC)'],
+  NTS: ['NTS', 'Đất nuôi trồng thủy sản (NTS)'],
+  RSX: ['RSX', 'Đất rừng sản xuất (RSX)'],
+  RPH: ['RPH', 'Đất rừng phòng hộ (RPH)'],
+  RDD: ['RDD', 'Đất rừng đặc dụng (RDD)'],
+  LMU: ['LMU', 'Đất làm muối (LMU)'],
+};
+
+/**
+ * GET /api/land-prices/lookup — Tra cứu trực tiếp kho 521.714+ dòng bảng giá đất nhà nước (34/34 tỉnh)
+ * Dùng INDEX `idx_lp_sample_prov(is_sample, province)` + Edge Cache 15 phút (0 full-table scan!)
+ */
+export async function landPricesLookupApi(env: HubEnv, url: URL): Promise<Response> {
+  const cache = (caches as unknown as { default?: Cache }).default;
+  const cacheKey = new Request(url.toString(), { method: 'GET' });
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) return hit;
+  }
+
+  const rawProv = (url.searchParams.get('province') || '').trim();
+  const q = (url.searchParams.get('q') || '').trim();
+  const rawLt = (url.searchParams.get('land_type') || '').trim();
+  const period = (url.searchParams.get('period') || 'all').trim().toLowerCase();
+  const sort = (url.searchParams.get('sort') || 'price_desc').trim().toLowerCase();
+  const page = Math.min(50, Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1));
+  const limit = Math.min(60, Math.max(10, parseInt(url.searchParams.get('limit') || '30', 10) || 30));
+
+  // Luôn khóa theo 1 tỉnh chuẩn để đi qua index `idx_lp_sample_prov` (tránh quét 521k dòng!)
+  const canonProv = canonicalProvince(rawProv || 'Thành phố Hồ Chí Minh');
+
+  const where: string[] = ['is_sample = 0', 'province = ?', 'price_per_m2 > 0'];
+  const params: unknown[] = [canonProv];
+
+  if (rawLt) {
+    const codeMatch = /\(([A-Z]{2,5})\)/.exec(rawLt);
+    const code = (codeMatch ? codeMatch[1] : rawLt).toUpperCase();
+    const aliases = LAND_TYPE_FULL_ALIASES[code];
+    if (aliases) {
+      where.push(`land_type IN (${aliases.map(() => '?').join(',')})`);
+      params.push(...aliases);
+    } else {
+      where.push('land_type = ?');
+      params.push(rawLt);
+    }
+  }
+
+  if (period === '2026') {
+    where.push(`(effective_date LIKE '2026%' OR decision_no LIKE '%/2025/NQ%' OR decision_no LIKE '%/2026/NQ%')`);
+  } else if (period === '2020-2025') {
+    where.push(`effective_date = '2020-2025'`);
+  }
+
+  if (q) {
+    const like = `%${q}%`;
+    where.push('(road LIKE ? OR ward LIKE ? OR district_old LIKE ? OR segment LIKE ? OR province_old LIKE ? OR decision_no LIKE ?)');
+    params.push(like, like, like, like, like, like);
+  }
+
+  const orderSql =
+    sort === 'price_asc'
+      ? 'price_per_m2 ASC, road ASC'
+      : sort === 'road_asc'
+        ? 'road ASC, price_per_m2 DESC'
+        : 'price_per_m2 DESC, road ASC';
+
+  const whereSql = where.join(' AND ');
+  const offset = (page - 1) * limit;
+
+  const [itemsRes, aggRes, samplePricesRes] = await Promise.all([
+    env.DB.prepare(
+      `SELECT id, province, province_old, district_old, ward, road, segment, land_type, price_per_m2, decision_no, effective_date, source_url, note
+       FROM land_prices WHERE ${whereSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?`,
+    )
+      .bind(...params, limit, offset)
+      .all<Record<string, unknown>>(),
+    env.DB.prepare(
+      `SELECT COUNT(*) AS n, MAX(price_per_m2) AS max_p, MIN(price_per_m2) AS min_p,
+              SUM(CASE WHEN effective_date LIKE '2026%' OR decision_no LIKE '%/2025/NQ%' OR decision_no LIKE '%/2026/NQ%' THEN 1 ELSE 0 END) AS n_2026
+       FROM land_prices WHERE ${whereSql}`,
+    )
+      .bind(...params)
+      .first<{ n: number; max_p: number | null; min_p: number | null; n_2026: number | null }>(),
+    // Lấy mẫu tối đa 2.000 giá để tính trung vị & P25-P75 nhanh (không kéo cả 46k dòng lên RAM)
+    env.DB.prepare(`SELECT price_per_m2 FROM land_prices WHERE ${whereSql} ORDER BY price_per_m2 ASC LIMIT 2000`)
+      .bind(...params)
+      .all<{ price_per_m2: number }>(),
+  ]);
+
+  const total = Number(aggRes?.n || 0);
+  const sortedPrices = (samplePricesRes.results || []).map((r) => Number(r.price_per_m2 || 0)).filter((v) => v > 0);
+  // Nếu tổng > 2000 thì median/p25/p75 tính trên trang + ghi nhận rõ max/min toàn vùng
+  const medianPrice = total <= 2000 && sortedPrices.length
+    ? percentile(sortedPrices, 0.5)
+    : (() => {
+        const pagePrices = (itemsRes.results || []).map((r) => Number(r.price_per_m2 || 0)).filter((v) => v > 0).sort((a, b) => a - b);
+        return pagePrices.length ? percentile(pagePrices, 0.5) : 0;
+      })();
+
+  const payload = {
+    ok: true,
+    province: canonProv,
+    q,
+    land_type: rawLt,
+    period,
+    sort,
+    page,
+    limit,
+    total,
+    total_pages: Math.max(1, Math.ceil(total / limit)),
+    stats: {
+      count: total,
+      count_2026: Number(aggRes?.n_2026 || 0),
+      max_price: Number(aggRes?.max_p || 0),
+      min_price: Number(aggRes?.min_p || 0),
+      median_price: Math.round(medianPrice),
+      p25_price: total <= 2000 && sortedPrices.length ? Math.round(percentile(sortedPrices, 0.25)) : 0,
+      p75_price: total <= 2000 && sortedPrices.length ? Math.round(percentile(sortedPrices, 0.75)) : 0,
+    },
+    items: itemsRes.results || [],
+  };
+
+  const resp = new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'public, max-age=300, s-maxage=900',
+    },
+  });
+  if (cache) {
+    try { await cache.put(cacheKey, resp.clone()); } catch { /* ignore */ }
+  }
+  return resp;
+}
+
 // ============================================================================
 // 2. Tin nóng bất động sản hằng ngày (RSS chính thống + lưu D1)
 // ============================================================================

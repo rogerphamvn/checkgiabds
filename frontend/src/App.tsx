@@ -31,19 +31,19 @@ const LandResearch = lazy(() => import('./views/LandResearch'));
 const News = lazy(() => import('./views/News'));
 const Analytics = lazy(() => import('./views/Analytics'));
 
-type Key = 'lookup' | 'project' | 'zoning' | 'market' | 'atlas' | 'news' | 'analytics' | 'land' | 'data' | 'agents' | 'settings';
-const ADMIN_KEYS: Key[] = ['analytics', 'land', 'data', 'agents', 'settings'];
-const MEMBER_KEYS: Key[] = ['project', 'zoning', 'market', 'atlas', 'news'];
+type Key = 'lookup' | 'project' | 'zoning' | 'market' | 'land' | 'atlas' | 'news' | 'analytics' | 'data' | 'agents' | 'settings';
+const ADMIN_KEYS: Key[] = ['analytics', 'data', 'agents', 'settings'];
+const MEMBER_KEYS: Key[] = ['project', 'zoning', 'market', 'land', 'atlas', 'news'];
 
 const NAV: { key: Key; label: string; short: string; desc: string; icon: typeof Compass; admin?: boolean }[] = [
   { key: 'lookup', label: 'Tra cứu', short: 'Tra cứu', desc: 'Định vị thửa đất, tra giá nhà nước & thị trường', icon: Compass },
   { key: 'project', label: 'Hồ sơ dự án', short: 'Dự án', desc: 'Phân tích dự án và xuất video hồ sơ', icon: Building2 },
-  { key: 'zoning', label: 'Bản đồ quy hoạch', short: 'Quy hoạch', desc: 'Lớp bản đồ quy hoạch công khai phủ trên Google Map', icon: Layers },
-  { key: 'market', label: 'Bảng giá thị trường', short: 'Bảng giá', desc: 'Trung vị giá rao bán theo xã/phường & loại đất', icon: BarChart3 },
+  { key: 'zoning', label: 'Bản đồ quy hoạch', short: 'Quy hoạch', desc: '5.070 lớp quy hoạch & 32,8M thửa phủ trên Google Map', icon: Layers },
+  { key: 'market', label: 'Bảng giá thị trường', short: 'Thị trường', desc: 'Trung vị giá rao bán theo xã/phường & loại đất', icon: BarChart3 },
+  { key: 'land', label: 'Bảng giá nhà nước', short: 'Giá NN', desc: 'Tra cứu 521.714 đoạn đường bảng giá đất nhà nước 34/34 tỉnh', icon: Landmark },
   { key: 'atlas', label: 'Toàn cảnh thị trường', short: 'Toàn cảnh', desc: 'Bức tranh giá theo tỉnh/thành trên toàn quốc', icon: Map },
   { key: 'news', label: 'Tin nóng BĐS', short: 'Tin nóng', desc: 'Tin thị trường, quy hoạch & bảng giá đất cập nhật hằng ngày', icon: Newspaper },
-  { key: 'analytics', label: 'Thống kê Traffic', short: 'Traffic', desc: 'Lưu lượng truy cập realtime, mục xem nhiều & hành vi user', icon: Activity, admin: true },
-  { key: 'land', label: 'Bảng giá nhà nước', short: 'Giá NN', desc: 'Tra cứu & nạp bảng giá đất theo quyết định', icon: Landmark, admin: true },
+  { key: 'analytics', label: 'Thống kê Traffic', short: 'Traffic', desc: 'Lưu lượng truy cập realtime, Cost-Shield <$20 & hành vi user', icon: Activity, admin: true },
   { key: 'data', label: 'Kho bảng giá', short: 'Dữ liệu', desc: 'Quản lý dữ liệu bảng giá đất', icon: Database, admin: true },
   { key: 'agents', label: 'AI Agent & MCP', short: 'AI/MCP', desc: 'Chatbot nội bộ, Google Ultra / Claude / Codex / Treg.to & cổng MCP', icon: Bot, admin: true },
   { key: 'settings', label: 'Hệ thống', short: 'Cài đặt', desc: 'Trạng thái kho, Rada hằng ngày và cấu hình hệ thống', icon: Cog, admin: true },
@@ -294,7 +294,7 @@ function Shell() {
               title="Nhật ký cập nhật"
             >
               <History className="w-3 h-3 text-gold-400" aria-hidden />
-              <span className="font-mono text-gold-400 font-semibold">v3.0</span>
+              <span className="font-mono text-gold-400 font-semibold">v3.1</span>
             </button>
             <button
               type="button"
@@ -367,7 +367,7 @@ function Shell() {
               className="chip hidden sm:inline-flex"
               title="Xem Nhật ký cập nhật hệ thống (Changelog)"
             >
-              <History className="w-3 h-3 text-gold-400" aria-hidden /> v3.0
+              <History className="w-3 h-3 text-gold-400" aria-hidden /> v3.1
             </button>
             <span className="chip chip-jade chip-dot hidden sm:inline-flex" title="Số tin rao bán thật trong kho">
               <span className="num">{nPosts.toLocaleString('vi-VN')}</span> tin
@@ -415,7 +415,7 @@ function Shell() {
                 <Lookup />
               ))}
               {tab === 'project' && (user ? <Project /> : <MemberGate feature="project" />)}
-              {tab === 'land' && (isSuperAdmin ? <LandResearch /> : <AdminGate what="bảng giá nhà nước" />)}
+              {tab === 'land' && (user ? <LandResearch /> : <MemberGate feature="land" />)}
               {tab === 'zoning' && (user ? <Zoning /> : <MemberGate feature="zoning" />)}
               {tab === 'market' && (user ? <Market /> : <MemberGate feature="market" />)}
               {tab === 'atlas' && (user ? <Atlas /> : <MemberGate feature="atlas" />)}
@@ -445,7 +445,7 @@ function Shell() {
               }}
               className="hover:text-gold-400 font-mono"
             >
-              Changelog v3.0
+              Changelog v3.1
             </button>
           </div>
         </footer>
