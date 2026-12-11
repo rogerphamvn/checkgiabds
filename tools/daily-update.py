@@ -21,7 +21,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-BASE_URL = os.environ.get("CHECKGIABDS_URL", "https://checkgiabds.checkgiabds-worker.workers.dev").rstrip("/")
+BASE_URL = os.environ.get("CHECKGIABDS_URL", "https://checkgiabds.online").rstrip("/")
 CRED_FILE = Path.home() / ".gemini" / "config" / "checkgiabds-cron.json"
 HEADERS = {"User-Agent": "DinhGiaDat-DailyAgent/2.0", "Content-Type": "application/json"}
 
