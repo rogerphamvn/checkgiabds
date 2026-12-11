@@ -72,6 +72,21 @@ def main():
         c, _ = fetch(f"{app}/{path}")
         ok(label, f"bị chặn ẩn danh (HTTP {c})") if c in (401, 403) else bad(label, f"LỖ HỔNG: trả HTTP {c} (phải 401/403)")
 
+    # SEO / AEO / GEO v4.3 checks: llms.txt, clean sitemap, SSR province page & AI plugin discovery
+    c, b = fetch(f"{app}/llms.txt")
+    ok("aeo:llms-txt", "200") if (c == 200 and "checkgiabds.online" in b) else bad("aeo:llms-txt", f"HTTP {c}")
+
+    c, b = fetch(f"{app}/sitemap.xml")
+    sm_ok = c == 200 and "/gia-dat/ho-chi-minh" in b and "/api/" not in b and "/data/" not in b
+    ok("seo:sitemap-clean", "200 (37 URL SEO, 0 lộ /api|/data)") if sm_ok else bad("seo:sitemap-clean", f"HTTP {c}")
+
+    c, b = fetch(f"{app}/gia-dat/ho-chi-minh")
+    ssr_ok = c == 200 and "application/ld+json" in b and "Hồ Chí Minh" in b
+    ok("seo:ssr-province", "200 (SSR + JSON-LD)") if ssr_ok else bad("seo:ssr-province", f"HTTP {c}")
+
+    c, b = fetch(f"{app}/.well-known/ai-plugin.json")
+    ok("aeo:ai-plugin", "200") if (c == 200 and "checkgiabds" in b) else bad("aeo:ai-plugin", f"HTTP {c}")
+
     _, j = fetch(f"{app}/data/v2/index.json")
     m = re.search(r'"n_posts"\s*:\s*(\d+)', j)
     ok("dataset-v2", f"n_posts={m.group(1)}") if m and int(m.group(1)) > 0 else bad("dataset-v2", "không đọc được n_posts")

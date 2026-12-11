@@ -70,6 +70,14 @@ import {
   withAntiScrapeHeaders,
   withSessionCookie,
 } from './antiscrape';
+import {
+  serveAiPluginJson,
+  serveFaqAeoPage,
+  serveLlmsTxt,
+  serveProvinceDirectorySeo,
+  serveProvinceSeoPage,
+  serveSeoSitemap,
+} from './seo';
 
 export interface Env {
   DB: D1Database;
@@ -1746,9 +1754,23 @@ export default {
         return err(500, 'Something went wrong while processing your request.');
       }
     }
-    // Chặn dò /sitemap.xml để crawler không lấy được danh mục trang
-    if (url.pathname === '/sitemap.xml' || url.pathname === '/sitemap_index.xml') {
+    // ---- SEO / AEO / GEO Public Authority Routes (Edge-cached 6h -> 0 chi phí D1, KHÔNG lộ dữ liệu thô) ----
+    if (url.pathname === '/llms.txt') return serveLlmsTxt(false);
+    if (url.pathname === '/llms-full.txt') return serveLlmsTxt(true);
+    if (url.pathname === '/.well-known/ai-plugin.json') return serveAiPluginJson();
+    if (url.pathname === '/sitemap.xml') return serveSeoSitemap();
+    if (url.pathname === '/sitemap_index.xml') {
       return new Response('Not Found', { status: 404, headers: { 'X-Robots-Tag': 'noindex, nofollow' } });
+    }
+    if (url.pathname === '/hoi-dap' || url.pathname === '/hoi-dap/') return serveFaqAeoPage();
+    if (url.pathname === '/gia-dat' || url.pathname === '/gia-dat/') {
+      return serveProvinceDirectorySeo(env);
+    }
+    const seoProvMatch = /^\/gia-dat\/([a-z0-9-]+)\/?$/.exec(url.pathname);
+    if (seoProvMatch) {
+      const seoRes = await serveProvinceSeoPage(env, seoProvMatch[1]);
+      if (seoRes) return seoRes;
+      return new Response('Not Found', { status: 404 });
     }
     // KHOÁ CỨNG /data/layers.json (5.070 lớp quy hoạch & link tile) SAU ĐĂNG NHẬP — học từ QuyHoachViet, bịt lỗ hổng Guland!
     if (url.pathname === '/data/layers.json') {

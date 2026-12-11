@@ -88,6 +88,8 @@ function Shell() {
       if (h === 'lookup' && typeof window !== 'undefined') {
         window.history.replaceState(null, '', '/');
       }
+      const sp = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+      if (sp && sp.get('lat') && sp.get('lng')) return true;
       return sessionStorage.getItem('dgd_guest_entered') === '1';
     } catch {
       return false;
@@ -333,7 +335,7 @@ function Shell() {
               title="Nhật ký cập nhật"
             >
               <History className="w-3 h-3 text-gold-400" aria-hidden />
-              <span className="font-mono text-gold-400 font-semibold">v4.2</span>
+              <span className="font-mono text-gold-400 font-semibold">v4.3</span>
             </button>
             <button
               type="button"
@@ -411,7 +413,7 @@ function Shell() {
               className="chip hidden sm:inline-flex"
               title="Xem Nhật ký cập nhật hệ thống (Changelog)"
             >
-              <History className="w-3 h-3 text-gold-400" aria-hidden /> v4.2
+              <History className="w-3 h-3 text-gold-400" aria-hidden /> v4.3
             </button>
             <span className="chip chip-jade chip-dot hidden sm:inline-flex" title="Số tin rao bán thật trong kho">
               <span className="num">{nPosts.toLocaleString('vi-VN')}</span> tin
@@ -478,6 +480,9 @@ function Shell() {
             Định Giá Đất · Số liệu giá &amp; quy hoạch mang tính tham khảo (không phải Chứng thư thẩm định giá theo Luật Giá 16/2023/QH15).
           </span>
           <div className="flex flex-wrap items-center gap-3">
+            <a href="/gia-dat" className="hover:text-gold-400">Giá đất 34 tỉnh</a>
+            <a href="/hoi-dap" className="hover:text-gold-400">Hỏi đáp</a>
+            <a href="/llms.txt" className="hover:text-gold-400 font-mono">AI/LLMs</a>
             <button type="button" onClick={() => openLegal('privacy')} className="hover:text-gold-400">Bảo mật &amp; DLCN</button>
             <button type="button" onClick={() => openLegal('terms')} className="hover:text-gold-400">Điều khoản</button>
             <button type="button" onClick={() => openLegal('disclaimer')} className="hover:text-gold-400">Miễn trừ</button>
@@ -489,7 +494,7 @@ function Shell() {
               }}
               className="hover:text-gold-400 font-mono"
             >
-              Changelog v4.2
+              Changelog v4.3
             </button>
           </div>
         </footer>

@@ -329,8 +329,18 @@ export default function Lookup() {
     [input, lon0, resolvePoint],
   );
 
-  // Nếu người dùng vừa bấm "Định giá đầy đủ tại điểm này" từ Bản đồ quy hoạch -> tự động định vị ngay
+  // Nếu người dùng vừa bấm "Định giá đầy đủ tại điểm này" từ Bản đồ quy hoạch HOẶC mở link chia sẻ ?lat=&lng= -> tự động định vị ngay
+  const [shareCopied, setShareCopied] = useState(false);
   useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const qLat = sp.get('lat');
+    const qLng = sp.get('lng');
+    if (qLat && qLng && isFinite(Number(qLat)) && isFinite(Number(qLng))) {
+      const coordStr = `${Number(qLat).toFixed(6)}, ${Number(qLng).toFixed(6)}`;
+      setInput(coordStr);
+      locate(coordStr);
+      return;
+    }
     const jc = sessionStorage.getItem('dgd_jump_coord');
     if (jc) {
       sessionStorage.removeItem('dgd_jump_coord');
@@ -937,7 +947,7 @@ export default function Lookup() {
               <Stat
                 label="So với giá công bố"
                 value={formatPct(marginVsState * 100)}
-                sub={`${bandLabel(marginVsState, 'nn').label} · NN ${formatPerM2(bestPrice.price_per_m2)}`}
+                sub={`${bandLabel(marginVsState, 'nn').label} · Công bố ${formatPerM2(bestPrice.price_per_m2)}`}
                 tone={bandLabel(marginVsState, 'nn').tone}
               />
             ) : (
@@ -949,6 +959,31 @@ export default function Lookup() {
               />
             )}
           </div>
+
+          {/* Thanh chia sẻ nhanh báo cáo định giá (Zalo / Facebook / Copy link sâu) */}
+          {point && (
+            <div className="panel-flat p-2.5 flex flex-wrap items-center justify-between gap-2" style={{ fontSize: 'var(--fs-micro)' }}>
+              <span className="text-mist-400">
+                Chia sẻ báo cáo tham chiếu vị trí này qua Zalo / Facebook:
+              </span>
+              <button
+                type="button"
+                className="chip chip-gold"
+                onClick={() => {
+                  const shareUrl = `https://checkgiabds.online/?lat=${point.lat.toFixed(6)}&lng=${point.lng.toFixed(6)}`;
+                  const locName = [place?.road, resolved?.ward || place?.suburb, resolved?.districtOld || place?.district, resolved?.provinceNew || place?.state].filter(Boolean).join(', ') || `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`;
+                  const mktStr = market ? `${formatPerM2(market.median)} (P25–P75: ${formatPerM2(market.p25)} – ${formatPerM2(market.p75)}, ${market.count} tin)` : 'Đang cập nhật';
+                  const stStr = bestPrice ? `${formatPerM2(bestPrice.price_per_m2)} (${bestPrice.land_type})` : 'Chưa khớp đoạn đường';
+                  const txt = `📍 Định giá tham chiếu: ${locName}\n• Trung vị thị trường: ${mktStr}\n• Bảng giá đất công bố: ${stStr}\n🔗 Xem bản đồ quy hoạch & chi tiết tại Định Giá Đất: ${shareUrl}`;
+                  navigator.clipboard?.writeText(txt).catch(() => {});
+                  setShareCopied(true);
+                  setTimeout(() => setShareCopied(false), 2200);
+                }}
+              >
+                {shareCopied ? '✓ Đã copy báo cáo + link chia sẻ!' : '📋 Copy tóm tắt định giá + Link'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

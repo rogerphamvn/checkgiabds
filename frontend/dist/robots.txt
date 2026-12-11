@@ -1,11 +1,75 @@
-User-agent: GPTBot
-Disallow: /
+# Allow Search Engines & AI Answer Engines (Google, Gemini, ChatGPT Search, Claude, Perplexity, Grok, Bing)
+# to index public SEO/AEO knowledge pages while strictly protecting /api/, /data/, /config/.
+
+User-agent: Googlebot
+Allow: /
+Allow: /gia-dat
+Allow: /hoi-dap
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /api/
+Disallow: /data/
+Disallow: /config/
+
+User-agent: Google-Extended
+Allow: /
+Allow: /gia-dat
+Allow: /hoi-dap
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /api/
+Disallow: /data/
+Disallow: /config/
+
+User-agent: OAI-SearchBot
+Allow: /
+Allow: /gia-dat
+Allow: /hoi-dap
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /api/
+Disallow: /data/
+Disallow: /config/
 
 User-agent: ChatGPT-User
-Disallow: /
+Allow: /
+Allow: /gia-dat
+Allow: /hoi-dap
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /api/
+Disallow: /data/
+Disallow: /config/
 
-User-agent: CCBot
-Disallow: /
+User-agent: Claude-SearchBot
+Allow: /
+Allow: /gia-dat
+Allow: /hoi-dap
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /api/
+Disallow: /data/
+Disallow: /config/
+
+User-agent: Claude-User
+Allow: /
+Allow: /gia-dat
+Allow: /hoi-dap
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /api/
+Disallow: /data/
+Disallow: /config/
+
+User-agent: PerplexityBot
+Allow: /
+Allow: /gia-dat
+Allow: /hoi-dap
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /api/
+Disallow: /data/
+Disallow: /config/
 
 User-agent: Bytespider
 Disallow: /
@@ -30,6 +94,13 @@ Disallow: /
 
 User-agent: *
 Allow: /$
+Allow: /gia-dat
+Allow: /hoi-dap
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /.well-known/ai-plugin.json
 Disallow: /api/
 Disallow: /data/
 Disallow: /config/
+
+Sitemap: https://checkgiabds.online/sitemap.xml
