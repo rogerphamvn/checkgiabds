@@ -249,11 +249,13 @@ function renderSeoPage(opts: {
   <meta property="og:url" content="${esc(opts.canonical)}" />
   <meta property="og:title" content="${esc(opts.title)}" />
   <meta property="og:description" content="${esc(opts.description)}" />
-  <meta property="og:image" content="${BASE_ORIGIN}/assets/og-share.jpg" />
+  <meta property="og:image" content="${BASE_ORIGIN}/assets/og-share-v2.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${esc(opts.title)}" />
   <meta name="twitter:description" content="${esc(opts.description)}" />
-  <meta name="twitter:image" content="${BASE_ORIGIN}/assets/og-share.jpg" />
+  <meta name="twitter:image" content="${BASE_ORIGIN}/assets/og-share-v2.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" />
