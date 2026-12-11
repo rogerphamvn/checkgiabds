@@ -535,16 +535,47 @@ const NEWS_FEEDS: { source: string; url: string }[] = [
   { source: 'Tuổi Trẻ', url: 'https://tuoitre.vn/rss/nha-dat.rss' },
 ];
 
+const HTML_NAMED_ENTITIES: Record<string, string> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
+  ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”',
+  hellip: '…', laquo: '«', raquo: '»', bull: '•', middot: '·', deg: '°', sup2: '²',
+  Agrave: 'À', Aacute: 'Á', Acirc: 'Â', Atilde: 'Ã', Auml: 'Ä', Aring: 'Å',
+  Egrave: 'È', Eacute: 'É', Ecirc: 'Ê', Euml: 'Ë',
+  Igrave: 'Ì', Iacute: 'Í', Icirc: 'Î', Iuml: 'Ï',
+  Ograve: 'Ò', Oacute: 'Ó', Ocirc: 'Ô', Otilde: 'Õ', Ouml: 'Ö',
+  Ugrave: 'Ù', Uacute: 'Ú', Ucirc: 'Û', Uuml: 'Ü',
+  Yacute: 'Ý', Ccedil: 'Ç', Ntilde: 'Ñ', ETH: 'Đ',
+  agrave: 'à', aacute: 'á', acirc: 'â', atilde: 'ã', auml: 'ä', aring: 'å',
+  egrave: 'è', eacute: 'é', ecirc: 'ê', euml: 'ë',
+  igrave: 'ì', iacute: 'í', icirc: 'î', iuml: 'ï',
+  ograve: 'ò', oacute: 'ó', ocirc: 'ô', otilde: 'õ', ouml: 'ö',
+  ugrave: 'ù', uacute: 'ú', ucirc: 'û', uuml: 'ü',
+  yacute: 'ý', yuml: 'ÿ', ccedil: 'ç', ntilde: 'ñ', eth: 'đ',
+};
+
+function decodeHtmlEntities(input: string): string {
+  let s = input || '';
+  for (let pass = 0; pass < 2; pass++) {
+    const next = s
+      .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
+        const cp = parseInt(hex, 16);
+        return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : _;
+      })
+      .replace(/&#(\d+);/g, (_, dec) => {
+        const cp = parseInt(dec, 10);
+        return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : _;
+      })
+      .replace(/&([a-zA-Z][a-zA-Z0-9]+);/g, (m, name) => (name in HTML_NAMED_ENTITIES ? HTML_NAMED_ENTITIES[name] : m));
+    if (next === s) break;
+    s = next;
+  }
+  return s;
+}
+
 function stripXmlText(raw: string): string {
-  return (raw || '')
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, ' ')
+  const unCdata = (raw || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+  const decoded = decodeHtmlEntities(unCdata);
+  return decodeHtmlEntities(decoded.replace(/<[^>]+>/g, ' '))
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -651,6 +682,27 @@ export async function refreshHotNews(env: HubEnv): Promise<{ ok: boolean; insert
   for (let i = 0; i < stmts.length; i += 60) {
     await env.DB.batch(stmts.slice(i, i + 60));
   }
+
+  // Làm sạch mọi bài cũ từng lưu còn sót HTML entity (&aacute;, &ocirc;...) ngay trong D1
+  const dirty = await env.DB.prepare(
+    `SELECT id, title, summary FROM news_articles WHERE title LIKE '%&%;%' OR summary LIKE '%&%;%' LIMIT 200`,
+  ).all<{ id: string; title: string; summary: string }>();
+  const fixStmts: D1PreparedStatement[] = [];
+  for (const row of dirty.results || []) {
+    const cleanTitle = stripXmlText(row.title || '');
+    const cleanSummary = stripXmlText(row.summary || '').slice(0, 320);
+    if (cleanTitle !== row.title || cleanSummary !== row.summary) {
+      const { category, province } = classifyNews(cleanTitle, cleanSummary);
+      fixStmts.push(
+        env.DB.prepare('UPDATE news_articles SET title = ?, summary = ?, category = ?, province = ? WHERE id = ?')
+          .bind(cleanTitle, cleanSummary, category, province, row.id),
+      );
+    }
+  }
+  for (let i = 0; i < fixStmts.length; i += 60) {
+    await env.DB.batch(fixStmts.slice(i, i + 60));
+  }
+
   const afterRow = await env.DB.prepare('SELECT COUNT(*) AS n FROM news_articles').first<{ n: number }>();
   const after = afterRow?.n ?? before;
   return { ok: true, inserted: Math.max(0, after - before), total: after, sources_ok: sourcesOk };
@@ -671,14 +723,20 @@ export async function listNewsApi(env: HubEnv, url: URL): Promise<Response> {
   const res = await env.DB.prepare(
     `SELECT id, title, summary, url, source, category, province, image_url, published_at, fetched_at
      FROM news_articles WHERE ${where.join(' AND ')} ORDER BY published_at DESC LIMIT ?`,
-  ).bind(...params, limit).all();
+  ).bind(...params, limit).all<{ id: string; title: string; summary: string; url: string; source: string; category: string; province: string; image_url: string; published_at: string; fetched_at: string }>();
+
+  const cleanItems = (res.results || []).map((row) => ({
+    ...row,
+    title: stripXmlText(row.title || ''),
+    summary: stripXmlText(row.summary || ''),
+  }));
 
   const totalRow = await env.DB.prepare('SELECT COUNT(*) AS n, MAX(fetched_at) AS latest FROM news_articles').first<{ n: number; latest: string | null }>();
   return json({
     ok: true,
     total: totalRow?.n ?? 0,
     latest_fetched: totalRow?.latest ?? null,
-    items: res.results || [],
+    items: cleanItems,
   });
 }
 
