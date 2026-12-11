@@ -101,7 +101,7 @@ export default function LandingShowcase({
               className="text-mist-200 mt-3 sm:mt-4 max-w-xl leading-relaxed"
               style={{ fontSize: 'clamp(0.88rem, 1.3vw, 1.06rem)' }}
             >
-              Đối chiếu tức thì <b className="text-gold-300">Bảng giá đất Nhà nước</b> với <b className="text-jade-300">Trung vị giá thị trường</b> từng loại đất (Thổ cư, CLN, Nông nghiệp), phủ trực tiếp <b>3.675 lớp quy hoạch</b> lên Google Vệ tinh và theo dõi biểu đồ biến động giá theo thời gian.
+              Đối chiếu tức thì <b className="text-gold-300">Bảng giá đất Nhà nước</b> với <b className="text-jade-300">Trung vị giá thị trường</b> từng loại đất (Thổ cư, CLN, Nhà phố, Căn hộ), phủ trực tiếp <b>5.070 lớp quy hoạch</b> lên Google Vệ tinh và theo dõi biểu đồ biến động giá theo thời gian.
             </motion.p>
 
             <motion.div
@@ -136,8 +136,8 @@ export default function LandingShowcase({
           {/* 4 chỉ số kho dữ liệu thật */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2">
             {[
-              { lbl: 'Tin rao bán thật', val: `${(totalListings || 33300).toLocaleString('vi-VN')}+`, sub: 'tách Thổ cư / CLN / Nhà ở', tone: 'text-gold-400' },
-              { lbl: 'Đoạn đường giá NN', val: `${(totalLandPrices || 157551).toLocaleString('vi-VN')}`, sub: 'theo quyết định công bố', tone: 'text-jade-400' },
+              { lbl: 'Tin rao bán thật', val: `${(totalListings || 66545).toLocaleString('vi-VN')}+`, sub: 'tách Đất ở / Nhà phố / Căn hộ / CLN', tone: 'text-gold-400' },
+              { lbl: 'Đoạn đường giá NN', val: `${(totalLandPrices || 573821).toLocaleString('vi-VN')}`, sub: '34/34 tỉnh · quyết định thật', tone: 'text-jade-400' },
               { lbl: 'Lớp bản đồ quy hoạch', val: '3.675', sub: 'phủ trực tiếp Google Vệ tinh', tone: 'text-mist-50' },
               { lbl: 'Phủ sóng toàn quốc', val: '34 / 34', sub: 'tỉnh/thành mới & 63 tỉnh cũ', tone: 'text-gold-300' },
             ].map((s) => (
@@ -241,7 +241,7 @@ export default function LandingShowcase({
             {
               icon: Layers,
               title: 'Quy hoạch trên Google Vệ tinh',
-              desc: 'Bật/tắt 3.675 lớp quy hoạch sử dụng đất, kéo độ mờ 0%–100% và bấm xem thông tin thửa GIS công khai.',
+              desc: 'Bật/tắt 5.070 lớp quy hoạch sử dụng đất, kéo độ mờ 0%–100% và bấm xem thông tin 32,8 triệu thửa đất công khai.',
             },
             {
               icon: TrendingUp,

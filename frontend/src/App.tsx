@@ -66,7 +66,9 @@ function Shell() {
   const [guestEntered, setGuestEntered] = useState<boolean>(() => {
     try {
       const h = typeof window !== 'undefined' ? window.location.hash.replace('#', '') : '';
-      if (h && h !== 'lookup') return true;
+      if (h === 'lookup' && typeof window !== 'undefined') {
+        window.history.replaceState(null, '', '/');
+      }
       return sessionStorage.getItem('dgd_guest_entered') === '1';
     } catch {
       return false;
@@ -86,17 +88,25 @@ function Shell() {
     const ok: Key[] = ['lookup', 'project', 'zoning', 'market', 'atlas', 'news', 'analytics', 'land', 'data', 'agents', 'settings'];
     return ok.includes(h) ? h : 'lookup';
   });
+  const goHome = () => {
+    setTabState('lookup');
+    setGuestEntered(false);
+    try { sessionStorage.removeItem('dgd_guest_entered'); } catch { /* ignore */ }
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(null, '', '/');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
   const setTab = (k: Key) => {
     if (ADMIN_KEYS.includes(k) && !isSuperAdmin) {
-      setTabState('lookup');
-      if (typeof window !== 'undefined') window.history.replaceState(null, '', '#lookup');
+      goHome();
+      return;
+    }
+    if (k === 'lookup') {
+      goHome();
       return;
     }
     setTabState(k);
-    if (k !== 'lookup') {
-      setGuestEntered(true);
-      try { sessionStorage.setItem('dgd_guest_entered', '1'); } catch { /* ignore */ }
-    }
     if (typeof window !== 'undefined') {
       window.history.replaceState(null, '', `#${k}`);
       window.scrollTo({ top: 0 });
@@ -109,8 +119,9 @@ function Shell() {
       const detail = (e as CustomEvent<{ lat: number; lng: number }>).detail;
       if (detail && typeof detail.lat === 'number' && typeof detail.lng === 'number') {
         sessionStorage.setItem('dgd_jump_coord', `${detail.lat.toFixed(6)}, ${detail.lng.toFixed(6)}`);
+        setGuestEntered(true);
         setTabState('lookup');
-        window.history.replaceState(null, '', '#lookup');
+        window.history.replaceState(null, '', '/');
         window.scrollTo({ top: 0 });
       }
     };
@@ -118,11 +129,11 @@ function Shell() {
     return () => window.removeEventListener('dgd:jump-lookup', onJump);
   }, []);
 
-  // Nếu không phải Super Admin mà đang mở tab quản trị (hoặc vừa đăng xuất) -> tự đưa về Tra cứu
+  // Nếu không phải Super Admin mà đang mở tab quản trị (hoặc vừa đăng xuất) -> tự đưa về Trang chủ
   useEffect(() => {
     if (ready && !isSuperAdmin && ADMIN_KEYS.includes(tab)) {
       setTabState('lookup');
-      if (typeof window !== 'undefined') window.history.replaceState(null, '', '#lookup');
+      if (typeof window !== 'undefined') window.history.replaceState(null, '', '/');
     }
   }, [ready, isSuperAdmin, tab]);
 
@@ -197,13 +208,18 @@ function Shell() {
       <a href="#main" className="skip-link">Bỏ qua tới nội dung</a>
 
       <aside className="sidebar" aria-label="Điều hướng chính">
-        <div className="flex items-center gap-3 px-2">
+        <button
+          type="button"
+          onClick={goHome}
+          title="Về trang chủ Định Giá Đất"
+          className="flex items-center gap-3 px-2 py-1 rounded-xl text-left transition-colors hover:bg-white/[0.05] cursor-pointer"
+        >
           <BrandMark />
           <div className="min-w-0">
             <div className="font-display font-extrabold text-mist-50 leading-tight tracking-tight">Định Giá Đất</div>
             <div className="text-mist-400" style={{ fontSize: '11px' }}>Tra cứu · định giá đất</div>
           </div>
-        </div>
+        </button>
 
         <nav className="flex flex-col gap-0.5" aria-label="Các mục">
           <div className="nav-group-label">Tra cứu</div>
@@ -294,7 +310,7 @@ function Shell() {
               title="Nhật ký cập nhật"
             >
               <History className="w-3 h-3 text-gold-400" aria-hidden />
-              <span className="font-mono text-gold-400 font-semibold">v3.6</span>
+              <span className="font-mono text-gold-400 font-semibold">v3.7</span>
             </button>
             <button
               type="button"
@@ -320,14 +336,19 @@ function Shell() {
 
       <main id="main" className="main-area" tabIndex={-1}>
         <header className="topbar">
-          {/* mobile: logo + tên app */}
-          <div className="flex items-center gap-2.5 min-w-0 md:hidden">
+          {/* mobile: logo + tên app (bấm để về Trang chủ) */}
+          <button
+            type="button"
+            onClick={goHome}
+            title="Về trang chủ Định Giá Đất"
+            className="flex items-center gap-2.5 min-w-0 md:hidden text-left active:opacity-80 cursor-pointer"
+          >
             <BrandMark size={32} />
             <div className="min-w-0">
               <div className="font-display font-extrabold text-mist-50 leading-tight truncate">Định Giá Đất</div>
               <div className="text-mist-400 truncate" style={{ fontSize: '11px' }}>{current.label}</div>
             </div>
-          </div>
+          </button>
           {/* desktop: tiêu đề mục đang xem */}
           <div className="hidden md:flex items-center gap-3 min-w-0">
             <span className="icon-tile"><current.icon className="w-4 h-4" aria-hidden /></span>
@@ -367,7 +388,7 @@ function Shell() {
               className="chip hidden sm:inline-flex"
               title="Xem Nhật ký cập nhật hệ thống (Changelog)"
             >
-              <History className="w-3 h-3 text-gold-400" aria-hidden /> v3.6
+              <History className="w-3 h-3 text-gold-400" aria-hidden /> v3.7
             </button>
             <span className="chip chip-jade chip-dot hidden sm:inline-flex" title="Số tin rao bán thật trong kho">
               <span className="num">{nPosts.toLocaleString('vi-VN')}</span> tin
@@ -445,7 +466,7 @@ function Shell() {
               }}
               className="hover:text-gold-400 font-mono"
             >
-              Changelog v3.6
+              Changelog v3.7
             </button>
           </div>
         </footer>

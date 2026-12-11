@@ -561,7 +561,7 @@ export default function ThreeLayerShowcase3D() {
         tSat = 0.42;
         tZone = 1.32;
         tPrice = 2.42;
-        phaseLabel = 'Lớp 2 · 3.675 lớp Quy hoạch & Thửa ODT/ONT/CLN';
+        phaseLabel = 'Lớp 2 · 5.070 lớp Quy hoạch & Thửa ODT/ONT/CLN';
       } else if (m === 'price') {
         tSat = 0.38;
         tZone = 0.96;
@@ -575,7 +575,7 @@ export default function ThreeLayerShowcase3D() {
         tZone = 0.78 + spread * 0.66;
         tPrice = 1.34 + spread * 0.96;
         if (cycle < 0.28) phaseLabel = 'Lớp 1 · Nền Google Vệ tinh & Toạ độ VN-2000';
-        else if (cycle < 0.62) phaseLabel = 'Lớp 2 · Quét 3.675 lớp Quy hoạch sử dụng đất';
+        else if (cycle < 0.62) phaseLabel = 'Lớp 2 · Quét 5.070 lớp Quy hoạch sử dụng đất';
         else phaseLabel = 'Lớp 3 · Biểu đồ biên độ P10–Trung vị–P90';
       }
 
