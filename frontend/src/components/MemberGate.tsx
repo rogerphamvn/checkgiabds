@@ -20,7 +20,7 @@ const META: Record<
     bullets: [
       'Lưu tối đa 3 hồ sơ dự án cá nhân miễn phí',
       'Xuất video hồ sơ định giá gửi khách qua Zalo / TikTok',
-      'Đồng bộ dữ liệu thật từ 66.500+ tin rao & 521.714 đoạn đường giá NN',
+      'Đồng bộ dữ liệu thật từ 66.500+ tin rao & 573.821 đoạn đường giá NN',
     ],
     previewImg: '/assets/hero-project-maquette.jpg',
   },
@@ -47,11 +47,11 @@ const META: Record<
     previewImg: '/assets/hero-terrain.jpg',
   },
   land: {
-    badge: 'Bảng giá đất nhà nước · 521.714 đoạn đường · 34/34 tỉnh',
-    title: 'Đăng nhập để tra cứu 521.714 dòng Bảng giá đất Nhà nước',
+    badge: 'Bảng giá đất nhà nước · 573.821 đoạn đường · 34/34 tỉnh',
+    title: 'Đăng nhập để tra cứu 573.821 dòng Bảng giá đất Nhà nước',
     subtitle: 'Tra cứu trực tiếp mức giá VT1–VT5 theo từng tuyến đường, quận/huyện, phường/xã và loại đất (ODT, ONT, TMD, SKC, CLN, LUC…) phủ kín 34/34 tỉnh/thành.',
     bullets: [
-      '521.714 dòng bảng giá đất nhà nước thật, phủ kín 34/34 tỉnh/thành mới sau sáp nhập',
+      '573.821 dòng bảng giá đất nhà nước thật, phủ kín 34/34 tỉnh/thành mới sau sáp nhập',
       'Tìm tức thì theo tên đường, khu vực, loại đất và lọc riêng bản số hóa 2026',
       'Đính kèm số Quyết định/Nghị quyết HĐND, giá vị trí 1–5 và liên kết nguồn đối chiếu',
     ],

@@ -49,10 +49,21 @@ const NAV: { key: Key; label: string; short: string; desc: string; icon: typeof 
   { key: 'settings', label: 'Hệ thống', short: 'Cài đặt', desc: 'Trạng thái kho, Rada hằng ngày và cấu hình hệ thống', icon: Cog, admin: true },
 ];
 
-function BrandMark({ size = 36 }: { size?: number }) {
+function BrandMark({ size = 38 }: { size?: number }) {
   return (
-    <div className="brand-mark rounded-xl shrink-0" style={{ width: size, height: size, fontSize: size * 0.46 }} aria-hidden>
-      Đ
+    <div
+      className="brand-mark shrink-0 select-none"
+      style={{ width: size, height: size }}
+      aria-hidden
+    >
+      <img
+        src="/assets/brand-logo.png"
+        alt="Định Giá Đất"
+        width={size}
+        height={size}
+        className="w-full h-full object-cover block"
+        draggable={false}
+      />
     </div>
   );
 }
@@ -212,12 +223,19 @@ function Shell() {
           type="button"
           onClick={goHome}
           title="Về trang chủ Định Giá Đất"
-          className="flex items-center gap-3 px-2 py-1 rounded-xl text-left transition-colors hover:bg-white/[0.05] cursor-pointer"
+          className="group flex items-center gap-3 px-2 py-1.5 rounded-xl text-left transition-colors hover:bg-white/[0.04] cursor-pointer"
         >
-          <BrandMark />
+          <BrandMark size={38} />
           <div className="min-w-0">
-            <div className="font-display font-extrabold text-mist-50 leading-tight tracking-tight">Định Giá Đất</div>
-            <div className="text-mist-400" style={{ fontSize: '11px' }}>Tra cứu · định giá đất</div>
+            <div className="font-display font-extrabold text-mist-50 leading-tight tracking-tight" style={{ fontSize: '15px' }}>
+              Định Giá Đất
+            </div>
+            <div
+              className="text-gold-400/85 font-semibold uppercase truncate mt-0.5"
+              style={{ fontSize: '9.5px', letterSpacing: '0.09em' }}
+            >
+              Dữ liệu địa chính 34 tỉnh
+            </div>
           </div>
         </button>
 
@@ -310,7 +328,7 @@ function Shell() {
               title="Nhật ký cập nhật"
             >
               <History className="w-3 h-3 text-gold-400" aria-hidden />
-              <span className="font-mono text-gold-400 font-semibold">v3.7</span>
+              <span className="font-mono text-gold-400 font-semibold">v3.8</span>
             </button>
             <button
               type="button"
@@ -341,12 +359,12 @@ function Shell() {
             type="button"
             onClick={goHome}
             title="Về trang chủ Định Giá Đất"
-            className="flex items-center gap-2.5 min-w-0 md:hidden text-left active:opacity-80 cursor-pointer"
+            className="group flex items-center gap-2.5 min-w-0 md:hidden text-left active:opacity-80 cursor-pointer"
           >
-            <BrandMark size={32} />
+            <BrandMark size={34} />
             <div className="min-w-0">
-              <div className="font-display font-extrabold text-mist-50 leading-tight truncate">Định Giá Đất</div>
-              <div className="text-mist-400 truncate" style={{ fontSize: '11px' }}>{current.label}</div>
+              <div className="font-display font-extrabold text-mist-50 leading-tight truncate tracking-tight">Định Giá Đất</div>
+              <div className="text-gold-400/80 font-medium truncate" style={{ fontSize: '10.5px' }}>{current.label}</div>
             </div>
           </button>
           {/* desktop: tiêu đề mục đang xem */}
@@ -388,7 +406,7 @@ function Shell() {
               className="chip hidden sm:inline-flex"
               title="Xem Nhật ký cập nhật hệ thống (Changelog)"
             >
-              <History className="w-3 h-3 text-gold-400" aria-hidden /> v3.7
+              <History className="w-3 h-3 text-gold-400" aria-hidden /> v3.8
             </button>
             <span className="chip chip-jade chip-dot hidden sm:inline-flex" title="Số tin rao bán thật trong kho">
               <span className="num">{nPosts.toLocaleString('vi-VN')}</span> tin
@@ -466,7 +484,7 @@ function Shell() {
               }}
               className="hover:text-gold-400 font-mono"
             >
-              Changelog v3.7
+              Changelog v3.8
             </button>
           </div>
         </footer>
