@@ -19,10 +19,18 @@
       "migrations_dir": "migrations"
     }
   ],
+  "kv_namespaces": [
+    {
+      "binding": "COST_GUARD_KV",
+      "id": "861850ce5e6e4404820edcfa462b595a"
+    }
+  ],
   "ratelimits": [
-    { "name": "LOGIN_LIMITER", "namespace_id": "4201", "simple": { "limit": 10, "period": 60 } }
+    { "name": "LOGIN_LIMITER", "namespace_id": "4201", "simple": { "limit": 10, "period": 60 } },
+    { "name": "API_LIMITER", "namespace_id": "4202", "simple": { "limit": 60, "period": 60 } },
+    { "name": "HEAVY_LIMITER", "namespace_id": "4203", "simple": { "limit": 15, "period": 60 } }
   ],
   "triggers": {
-    "crons": ["0 2 * * *"]
+    "crons": ["*/15 * * * *", "0 2 * * *"]
   }
 }

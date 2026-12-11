@@ -15,7 +15,7 @@ const SEC_CACHE_HEADERS: Record<string, string> = {
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
-  'Cache-Control': 'public, max-age=300',
+  'Cache-Control': 'public, max-age=900, s-maxage=1800',
 };
 
 function jsonCached(data: unknown, status = 200): Response {
@@ -253,6 +253,40 @@ function extractRoadName(addr?: string | null, ward?: string | null, district?: 
   return { key, label: cand };
 }
 
+const CANON_TO_DB_ALIASES: Record<string, string[]> = {
+  'Thành phố Hà Nội': ['Hà Nội', 'TP. Hà Nội', 'Thành phố Hà Nội'],
+  'Thành phố Hồ Chí Minh': ['Hồ Chí Minh', 'TP. Hồ Chí Minh', 'Thành phố Hồ Chí Minh', 'Bình Dương', 'Tỉnh Bình Dương', 'Bà Rịa - Vũng Tàu', 'Tỉnh Bà Rịa - Vũng Tàu'],
+  'Thành phố Đà Nẵng': ['Đà Nẵng', 'TP. Đà Nẵng', 'Thành phố Đà Nẵng', 'Quảng Nam', 'Tỉnh Quảng Nam'],
+  'Thành phố Hải Phòng': ['Hải Phòng', 'TP. Hải Phòng', 'Thành phố Hải Phòng', 'Hải Dương', 'Tỉnh Hải Dương'],
+  'Thành phố Cần Thơ': ['Cần Thơ', 'TP. Cần Thơ', 'Thành phố Cần Thơ', 'Sóc Trăng', 'Tỉnh Sóc Trăng', 'Hậu Giang', 'Tỉnh Hậu Giang'],
+  'Thành phố Huế': ['Huế', 'TP. Huế', 'Thành phố Huế', 'Thừa Thiên Huế', 'Tỉnh Thừa Thiên Huế'],
+  'Tỉnh Đồng Nai': ['Đồng Nai', 'Tỉnh Đồng Nai', 'Bình Phước', 'Tỉnh Bình Phước'],
+  'Tỉnh Tây Ninh': ['Tây Ninh', 'Tỉnh Tây Ninh', 'Long An', 'Tỉnh Long An'],
+  'Tỉnh Lâm Đồng': ['Lâm Đồng', 'Tỉnh Lâm Đồng', 'Bình Thuận', 'Tỉnh Bình Thuận', 'Đắk Nông', 'Tỉnh Đắk Nông'],
+  'Tỉnh Khánh Hòa': ['Khánh Hòa', 'Tỉnh Khánh Hòa', 'Ninh Thuận', 'Tỉnh Ninh Thuận'],
+  'Tỉnh Đồng Tháp': ['Đồng Tháp', 'Tỉnh Đồng Tháp', 'Tiền Giang', 'Tỉnh Tiền Giang'],
+  'Tỉnh Vĩnh Long': ['Vĩnh Long', 'Tỉnh Vĩnh Long', 'Bến Tre', 'Tỉnh Bến Tre', 'Trà Vinh', 'Tỉnh Trà Vinh'],
+  'Tỉnh Đắk Lắk': ['Đắk Lắk', 'Tỉnh Đắk Lắk', 'Phú Yên', 'Tỉnh Phú Yên'],
+  'Tỉnh An Giang': ['An Giang', 'Tỉnh An Giang', 'Kiên Giang', 'Tỉnh Kiên Giang'],
+  'Tỉnh Gia Lai': ['Gia Lai', 'Tỉnh Gia Lai', 'Bình Định', 'Tỉnh Bình Định'],
+  'Tỉnh Hưng Yên': ['Hưng Yên', 'Tỉnh Hưng Yên', 'Thái Bình', 'Tỉnh Thái Bình'],
+  'Tỉnh Bắc Ninh': ['Bắc Ninh', 'Tỉnh Bắc Ninh', 'Bắc Giang', 'Tỉnh Bắc Giang'],
+  'Tỉnh Phú Thọ': ['Phú Thọ', 'Tỉnh Phú Thọ', 'Vĩnh Phúc', 'Tỉnh Vĩnh Phúc', 'Hòa Bình', 'Hoà Bình', 'Tỉnh Hòa Bình', 'Tỉnh Hoà Bình'],
+  'Tỉnh Quảng Ngãi': ['Quảng Ngãi', 'Tỉnh Quảng Ngãi', 'Kon Tum', 'Tỉnh Kon Tum'],
+  'Tỉnh Ninh Bình': ['Ninh Bình', 'Tỉnh Ninh Bình', 'Hà Nam', 'Tỉnh Hà Nam', 'Nam Định', 'Tỉnh Nam Định'],
+  'Tỉnh Quảng Trị': ['Quảng Trị', 'Tỉnh Quảng Trị', 'Quảng Bình', 'Tỉnh Quảng Bình'],
+  'Tỉnh Lào Cai': ['Lào Cai', 'Tỉnh Lào Cai', 'Yên Bái', 'Tỉnh Yên Bái'],
+  'Tỉnh Tuyên Quang': ['Tuyên Quang', 'Tỉnh Tuyên Quang', 'Hà Giang', 'Tỉnh Hà Giang'],
+  'Tỉnh Thái Nguyên': ['Thái Nguyên', 'Tỉnh Thái Nguyên', 'Bắc Kạn', 'Tỉnh Bắc Kạn'],
+  'Tỉnh Cà Mau': ['Cà Mau', 'Tỉnh Cà Mau', 'Bạc Liêu', 'Tỉnh Bạc Liêu'],
+};
+
+export function provinceDbAliases(canon: string): string[] {
+  if (CANON_TO_DB_ALIASES[canon]) return CANON_TO_DB_ALIASES[canon];
+  const short = canon.replace(/^(Thành phố|Tỉnh|TP\.?)\s+/i, '').trim();
+  return Array.from(new Set([canon, short, `Tỉnh ${short}`, `TP. ${short}`]));
+}
+
 /**
  * GET /api/price-history
  * Trả chuỗi biến động giá theo thời gian thật (P10 / Trung vị / P90) + 3 chỉ số đầu trang kiểu Batdongsan:
@@ -284,12 +318,22 @@ export async function priceHistoryApi(env: Env, url: URL, req?: Request): Promis
   const targetWardNorm = normStr(rawWard);
   const targetRoadKey = rawRoad ? normRoadKey(rawRoad) : '';
 
-  // Truy vấn gọn toàn bộ cột cần thiết từ D1 (~25-50ms)
-  const res = await env.DB.prepare(
-    `SELECT province_new, province, district, ward, addr, land_group, price_per_m2, substr(collected_at, 1, 10) AS dt
-     FROM listings
-     WHERE price_per_m2 >= 20000 AND price_per_m2 <= 3000000000 AND collected_at IS NOT NULL AND length(collected_at) >= 10`,
-  ).all<RawListingRow>();
+  // Truy vấn có INDEX theo province_new (giảm 90–98% D1 rows read khi xem 1 tỉnh!)
+  const aliases = targetProv ? provinceDbAliases(targetProv) : [];
+  const res = aliases.length
+    ? await env.DB.prepare(
+        `SELECT province_new, province, district, ward, addr, land_group, price_per_m2, substr(collected_at, 1, 10) AS dt
+         FROM listings
+         WHERE province_new IN (${aliases.map(() => '?').join(',')})
+           AND price_per_m2 >= 20000 AND price_per_m2 <= 3000000000 AND collected_at IS NOT NULL`,
+      )
+        .bind(...aliases)
+        .all<RawListingRow>()
+    : await env.DB.prepare(
+        `SELECT province_new, province, district, ward, addr, land_group, price_per_m2, substr(collected_at, 1, 10) AS dt
+         FROM listings
+         WHERE price_per_m2 >= 20000 AND price_per_m2 <= 3000000000 AND collected_at IS NOT NULL`,
+      ).all<RawListingRow>();
 
   const rows = res.results || [];
   const provFiltered: { price: number; dt: string; ms: number; district: string; ward: string; roadKey: string }[] = [];
@@ -874,11 +918,15 @@ export async function areaDrilldownApi(env: Env, url: URL, req?: Request): Promi
   const targetDistNorm = normStr(rawDist);
   const targetWardNorm = normStr(rawWard);
 
+  const aliases = provinceDbAliases(targetProv);
   const res = await env.DB.prepare(
     `SELECT province_new, province, district, ward, addr, land_group, price_per_m2, substr(collected_at, 1, 10) AS dt
      FROM listings
-     WHERE price_per_m2 >= 20000 AND price_per_m2 <= 3000000000 AND collected_at IS NOT NULL AND length(collected_at) >= 10`,
-  ).all<RawListingRow>();
+     WHERE province_new IN (${aliases.map(() => '?').join(',')})
+       AND price_per_m2 >= 20000 AND price_per_m2 <= 3000000000 AND collected_at IS NOT NULL`,
+  )
+    .bind(...aliases)
+    .all<RawListingRow>();
 
   type ParsedAreaRow = {
     district: string;
@@ -1011,18 +1059,16 @@ export async function areaDrilldownApi(env: Env, url: URL, req?: Request): Promi
     }
   }
 
-  // Tra chéo giá Nhà nước VT1 từ `land_prices` cho các tuyến đường đang hiển thị (tách riêng cột, không trộn!)
+  // Tra chéo giá Nhà nước VT1 từ `land_prices` bằng INDEX `idx_lp_sample_prov(is_sample, province)` (KHÔNG full-table scan 157k dòng!)
   const stateRoadMap = new Map<string, { price: number; land_type: string }>();
   if (roadMap.size > 0) {
     try {
-      const shortP = shortProvName(targetProv);
       const spRes = await env.DB.prepare(
         `SELECT road, land_type, price_per_m2 FROM land_prices
-         WHERE is_sample = 0 AND price_per_m2 > 0
-           AND (province LIKE ? OR province_old LIKE ?)
-         LIMIT 25000`,
+         WHERE is_sample = 0 AND province = ? AND price_per_m2 > 0
+         LIMIT 12000`,
       )
-        .bind(`%${shortP}%`, `%${shortP}%`)
+        .bind(targetProv)
         .all<{ road: string; land_type: string; price_per_m2: number }>();
 
       for (const sr of spRes.results || []) {

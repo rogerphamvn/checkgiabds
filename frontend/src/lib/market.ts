@@ -150,6 +150,9 @@ export type ParcelInfo = {
   code: string;
   land_name: string;
   area_m2: number | null;
+  in_qhxd?: boolean;
+  distance_m?: number;
+  centroid?: { lat: number; lng: number };
   sheet_no: string;
   parcel_no: string;
   decision: string;
@@ -159,12 +162,61 @@ export type ParcelInfo = {
   owner_note: string;
 };
 
-/** Tra cứu thông tin thửa / ô quy hoạch từ cổng GIS .gov.vn công khai tại toạ độ người dùng bấm */
+export type NationalParcelRes = {
+  found: boolean;
+  province_slug?: string | null;
+  province_label?: string | null;
+  lat?: number;
+  lng?: number;
+  area_m2?: number;
+  in_qhxd?: boolean;
+  distance_m?: number;
+  inside_polygon?: boolean;
+  nearest_m?: number | null;
+  polygon?: { lat: number; lng: number }[] | null;
+  latency_ms?: number;
+  valuation?: {
+    method: string;
+    kind: string;
+    sample_n: number;
+    median_vnd_per_m2: number;
+    p25_vnd_per_m2: number;
+    p75_vnd_per_m2: number;
+    est_total_median_vnd: number | null;
+    est_total_p25_vnd: number | null;
+    est_total_p75_vnd: number | null;
+    area_outlier_warning: string | null;
+  } | null;
+  province_parcel_stats?: {
+    province: string;
+    parcels: number;
+    parcels_in_qhxd: number;
+    area_ha: number;
+  } | null;
+  wards_indexed_in_province?: number;
+  accuracy_note?: string;
+  legal_disclaimer?: string;
+};
+
+/** Tra cứu thông tin thửa / ô quy hoạch từ cổng GIS .gov.vn công khai + 32,8 triệu thửa toàn quốc */
 export async function fetchParcelInfo(lat: number, lng: number): Promise<ParcelInfo | null> {
   try {
     const res = await fetch(`/api/parcel-info?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`);
     if (!res.ok) return null;
     return (await res.json()) as ParcelInfo;
+  } catch {
+    return null;
+  }
+}
+
+/** Tra cứu 3 khối (Thửa đất 32,8M · Quy hoạch · Trung vị/P25-P75) tại toạ độ WGS84 */
+export async function fetchNationalParcel(lat: number, lng: number, province?: string): Promise<NationalParcelRes | null> {
+  try {
+    const qs = new URLSearchParams({ lat: String(lat), lng: String(lng) });
+    if (province) qs.set('province', province);
+    const res = await fetch(`/api/parcel?${qs.toString()}`);
+    if (!res.ok) return null;
+    return (await res.json()) as NationalParcelRes;
   } catch {
     return null;
   }

@@ -8,6 +8,8 @@
  * 6. /api/admin/chat      : Chatbot định giá đất nội bộ (CHỈ Super Admin) — khoá chống rò rỉ dữ liệu nội bộ/API/tài khoản 3 lớp
  */
 
+import { canonicalProvince, provinceDbAliases } from './analytics';
+
 export interface HubEnv {
   DB: D1Database;
   ADMIN_EMAIL: string;
@@ -84,6 +86,13 @@ function fmtVndM2(v: number): string {
 const LAND_CODE_RE = /\b(ODT|ONT|CLN|LUC|HNK|LUK|LUN|BHK|NTS|RSX|RDD|RPH|TMD|SKC|SKN|SKS|OTC|TSC|DGT|DTL|DTT|CCC|KHAC)\b/i;
 
 export async function searchAllApi(env: HubEnv, url: URL): Promise<Response> {
+  const cache = (caches as unknown as { default?: Cache }).default;
+  const cacheKey = new Request(url.toString(), { method: 'GET' });
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) return hit;
+  }
+
   const q = (url.searchParams.get('q') || '').trim();
   const province = (url.searchParams.get('province') || '').trim();
   const district = (url.searchParams.get('district') || '').trim();
@@ -92,16 +101,32 @@ export async function searchAllApi(env: HubEnv, url: URL): Promise<Response> {
   const landGroup = (url.searchParams.get('land_group') || '').trim().toLowerCase();
   const limit = Math.min(80, Math.max(5, Number(url.searchParams.get('limit') || 50)));
 
+  // Chặn truy vấn rỗng quét sạch 157k dòng land_prices
+  if (!q && !province && !district && !ward && !landType && !landGroup) {
+    return json({
+      ok: true,
+      query: { q, province, district, ward, land_type: '', land_group: '' },
+      state_prices: [],
+      state_count: 0,
+      market_listings: [],
+      market_stats: { n: 0, median: 0, p25: 0, p75: 0, thin: false },
+    });
+  }
+
   // Nếu người dùng gõ mã loại đất vào ô tìm kiếm (VD: "ODT Nguyễn Văn Linh" hoặc chỉ "ODT")
   const codeMatch = !landType && q ? LAND_CODE_RE.exec(q) : null;
   const effLandType = landType || (codeMatch ? codeMatch[1].toUpperCase() : '');
   const textQuery = codeMatch ? q.replace(codeMatch[0], '').trim() : q;
   const provClean = province.replace(/^(tỉnh|thành phố|tp\.?)\s+/i, '').trim();
+  const canonProv = provClean ? canonicalProvince(provClean) : '';
 
-  // ---- A) Tra BẢNG GIÁ ĐẤT NHÀ NƯỚC (land_prices — 155k+ dòng)
-  const lpWhere: string[] = ['COALESCE(is_sample, 0) = 0', 'price_per_m2 > 0'];
+  // ---- A) Tra BẢNG GIÁ ĐẤT NHÀ NƯỚC (land_prices — dùng INDEX `idx_lp_sample_prov(is_sample, province)`, KHÔNG full scan!)
+  const lpWhere: string[] = ['is_sample = 0', 'price_per_m2 > 0'];
   const lpParams: unknown[] = [];
-  if (provClean) {
+  if (canonProv) {
+    lpWhere.push('province = ?');
+    lpParams.push(canonProv);
+  } else if (provClean) {
     lpWhere.push('(province LIKE ? OR province_old LIKE ?)');
     lpParams.push(`%${provClean}%`, `%${provClean}%`);
   }
@@ -116,7 +141,7 @@ export async function searchAllApi(env: HubEnv, url: URL): Promise<Response> {
     }
   }
   if (effLandType) {
-    lpWhere.push('UPPER(land_type) = ?');
+    lpWhere.push('land_type = ?');
     lpParams.push(effLandType);
   }
   if (textQuery) {
@@ -128,10 +153,14 @@ export async function searchAllApi(env: HubEnv, url: URL): Promise<Response> {
   const lpSql = `SELECT id, province, province_old, ward, district_old, road, segment, land_type, price_per_m2, decision_no, effective_date, source_url, note
     FROM land_prices WHERE ${lpWhere.join(' AND ')} ORDER BY price_per_m2 DESC LIMIT ?`;
 
-  // ---- B) Tra GIÁ THỊ TRƯỜNG (listings — 28.5k+ tin rao bán thật)
+  // ---- B) Tra GIÁ THỊ TRƯỜNG (listings — dùng INDEX `idx_listings_prov_new_price`)
   const lsWhere: string[] = ['price_per_m2 >= 20000'];
   const lsParams: unknown[] = [];
-  if (provClean) {
+  if (canonProv) {
+    const aliases = provinceDbAliases(canonProv);
+    lsWhere.push(`province_new IN (${aliases.map(() => '?').join(',')})`);
+    lsParams.push(...aliases);
+  } else if (provClean) {
     lsWhere.push('(province_new LIKE ? OR province LIKE ?)');
     lsParams.push(`%${provClean}%`, `%${provClean}%`);
   }
@@ -175,20 +204,33 @@ export async function searchAllApi(env: HubEnv, url: URL): Promise<Response> {
   const marketListings = (lsRes.results || []) as Record<string, unknown>[];
   const ppm = marketListings.map((r) => Number(r.price_per_m2 || 0)).filter((v) => v > 0).sort((a, b) => a - b);
 
-  return json({
-    ok: true,
-    query: { q, province, district, ward, land_type: effLandType, land_group: landGroup },
-    state_prices: statePrices,
-    state_count: statePrices.length,
-    market_listings: marketListings,
-    market_stats: {
-      n: ppm.length,
-      median: percentile(ppm, 0.5),
-      p25: percentile(ppm, 0.25),
-      p75: percentile(ppm, 0.75),
-      thin: ppm.length > 0 && ppm.length < 3,
+  const resp = new Response(
+    JSON.stringify({
+      ok: true,
+      query: { q, province, district, ward, land_type: effLandType, land_group: landGroup },
+      state_prices: statePrices,
+      state_count: statePrices.length,
+      market_listings: marketListings,
+      market_stats: {
+        n: ppm.length,
+        median: percentile(ppm, 0.5),
+        p25: percentile(ppm, 0.25),
+        p75: percentile(ppm, 0.75),
+        thin: ppm.length > 0 && ppm.length < 3,
+      },
+    }),
+    {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'public, max-age=300, s-maxage=900',
+      },
     },
-  });
+  );
+  if (cache) {
+    try { await cache.put(cacheKey, resp.clone()); } catch { /* ignore */ }
+  }
+  return resp;
 }
 
 // ============================================================================

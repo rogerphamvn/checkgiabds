@@ -44,14 +44,33 @@ import {
   joinWaitlistApi,
   saveConsentApi,
 } from './quota';
+import {
+  lookupNationalParcel,
+  parcelEndpointApi,
+  parcelStatsApi,
+  wardZoningSearchApi,
+} from './parcels';
+import {
+  adminGetCostGuardApi,
+  adminRefreshCostGuardApi,
+  adminToggleCostGuardApi,
+  checkBotShield,
+  checkKillSwitchResponse,
+  runCostGuardAudit,
+} from './costGuard';
 
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
+  COST_GUARD_KV?: KVNamespace;
   AUTH_SECRET: string;
   ADMIN_EMAIL: string;
   GOOGLE_CLIENT_ID?: string;
+  CF_ANALYTICS_TOKEN?: string;
+  CF_ACCOUNT_ID?: string;
   LOGIN_LIMITER?: { limit: (o: { key: string }) => Promise<{ success: boolean }> };
+  API_LIMITER?: { limit: (o: { key: string }) => Promise<{ success: boolean }> };
+  HEAVY_LIMITER?: { limit: (o: { key: string }) => Promise<{ success: boolean }> };
 }
 
 type FieldType = 'text' | 'number' | 'bool' | 'date';
@@ -347,10 +366,21 @@ function compileSort(sort: string | null, schema: Schema): string {
 }
 
 // ---------------------------------------------------------------- handlers
-async function listRecords(env: Env, collection: string, url: URL): Promise<Response> {
+async function listRecords(env: Env, collection: string, url: URL, req?: Request): Promise<Response> {
+  const isAuthed = Boolean(req?.headers.get('Authorization'));
+  const cache = !isAuthed ? (caches as unknown as { default?: Cache }).default : undefined;
+  const cacheKey = cache ? new Request(url.toString(), { method: 'GET' }) : null;
+  if (cache && cacheKey) {
+    const hit = await cache.match(cacheKey);
+    if (hit) return hit;
+  }
+
   const schema = COLLECTIONS[collection];
-  const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
-  const perPage = Math.min(500, Math.max(1, parseInt(url.searchParams.get('perPage') || '30', 10) || 30));
+  const rawPage = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
+  const rawPerPage = Math.max(1, parseInt(url.searchParams.get('perPage') || '30', 10) || 30);
+  // Chặn crawler đào phân trang sâu trên bảng 157k dòng khi không đăng nhập
+  const page = isAuthed ? rawPage : Math.min(30, rawPage);
+  const perPage = isAuthed ? Math.min(500, rawPerPage) : Math.min(100, rawPerPage);
   const skipTotal = ['1', 'true'].includes(url.searchParams.get('skipTotal') || '');
   let where = '';
   let params: unknown[] = [];
@@ -373,11 +403,20 @@ async function listRecords(env: Env, collection: string, url: URL): Promise<Resp
     totalItems = c?.n ?? 0;
   }
   const fset = fields && fields.size ? fields : undefined;
-  return json({
+  const body = {
     page, perPage, totalItems,
     totalPages: totalItems < 0 ? -1 : Math.ceil(totalItems / perPage),
     items: (rows.results || []).map((r) => toRecord(collection, r, fset)),
-  });
+  };
+  if (cache && cacheKey) {
+    const resp = new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { ...SEC_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=300, s-maxage=600' },
+    });
+    try { await cache.put(cacheKey, resp.clone()); } catch { /* ignore */ }
+    return resp;
+  }
+  return json(body);
 }
 async function getRecord(env: Env, collection: string, id: string): Promise<Response> {
   const row = await env.DB.prepare(`SELECT * FROM ${collection} WHERE id = ?`).bind(id).first<Record<string, unknown>>();
@@ -1111,6 +1150,31 @@ async function parcelInfoApi(url: URL): Promise<Response> {
     }
   }
 
+  // 5) Toàn quốc (59 tỉnh · 32.816.287 thửa đất vector tile công khai — tâm + diện tích + in_qhxd + ranh giới)
+  try {
+    const { hit } = await lookupNationalParcel(lat, lng);
+    if (hit) {
+      return json({
+        ok: true,
+        available: true,
+        source: 'Kho 32,8 triệu thửa đất toàn quốc (Vector Tile công khai — ranhthua_tq)',
+        source_url: 'https://thua-dat.web.zaka.live',
+        code: hit.in_qhxd ? 'QHXD' : '',
+        land_name: hit.in_qhxd ? 'Thửa đất nằm trong vùng Quy hoạch xây dựng đã số hóa' : 'Thửa đất ngoài vùng QHXD đã số hóa',
+        area_m2: hit.area_m2 > 0 ? hit.area_m2 : null,
+        in_qhxd: hit.in_qhxd,
+        distance_m: hit.distance_m,
+        centroid: { lat: hit.lat, lng: hit.lng },
+        sheet_no: '',
+        parcel_no: '',
+        decision: hit.in_qhxd ? 'Cờ QHXD = Có (trong phạm vi quy hoạch xây dựng)' : 'Cờ QHXD = Không (ngoài vùng QHXD đã số hóa)',
+        note: `Tâm thửa (${hit.lat.toFixed(6)}, ${hit.lng.toFixed(6)}) · cách điểm bấm ${hit.distance_m} m · sai số vài mét so với ranh thực địa.`,
+        polygon: hit.polygon,
+        owner_note: 'Bộ dữ liệu vector công khai chỉ có tâm thửa, diện tích và cờ QHXD — không có số tờ, số thửa, tên chủ sở hữu và không dùng làm căn cứ pháp lý.',
+      });
+    }
+  } catch { /* fallback below */ }
+
   return json({
     ok: true,
     available: false,
@@ -1121,7 +1185,7 @@ async function parcelInfoApi(url: URL): Promise<Response> {
     sheet_no: '',
     parcel_no: '',
     decision: '',
-    note: 'Tỉnh/khu vực này hiện chỉ cung cấp bản đồ quy hoạch dạng ảnh tile (chưa mở API tra cứu thuộc tính thửa công khai). Hãy bật lớp quy hoạch bên trên để đối chiếu ký hiệu màu trực tiếp trên Google Map.',
+    note: 'Không có thửa đất số hóa trong bán kính 60 m tại toạ độ này (khu vực rừng, biển hoặc chưa số hóa ranh thửa). Hãy bật lớp quy hoạch bên trên để đối chiếu trực tiếp trên nền Google Vệ tinh.',
     polygon: null,
     owner_note: OWNER_PRIVACY_NOTE,
   });
@@ -1253,8 +1317,8 @@ async function runRadarSweep(env: Env, triggerType: string) {
       }
     } catch { /* dùng danh sách core nếu không tải được loadRegions */ }
 
-    const existingRes = await env.DB.prepare('SELECT url FROM listings').all<{ url: string }>();
-    const haveUrls = new Set((existingRes.results || []).map((r) => r.url));
+    // Chỉ kiểm tra trùng bằng index `idx_listings_url` (KHÔNG kéo sạch 66k dòng `SELECT url FROM listings`!)
+    const haveUrls = new Set<string>();
     const inserts: D1PreparedStatement[] = [];
 
     // Quét song song từng nhóm 5 vùng (đất ở + đất nông nghiệp/CLN) để hoàn tất trong ~8-12 giây
@@ -1275,6 +1339,8 @@ async function runRadarSweep(env: Env, triggerType: string) {
                 const rSlug = vnSlug(ad.region_name || reg.name);
                 const link = aSlug && rSlug ? `https://www.nhatot.com/mua-ban-dat-${aSlug}-${rSlug}/${ad.list_id}.htm` : `https://www.nhatot.com/${ad.list_id}.htm`;
                 if (haveUrls.has(link)) continue;
+                const dupCheck = await env.DB.prepare('SELECT 1 FROM listings WHERE url = ? LIMIT 1').bind(link).first();
+                if (dupCheck) { haveUrls.add(link); continue; }
                 const rawSize = Number(ad.size || 0);
                 const areaM2 = ad.size_unit === 2 ? rawSize * 10000 : rawSize;
                 const priceVnd = Number(ad.price || 0);
@@ -1385,12 +1451,41 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === '/api/health') {
     return json({ message: 'API is healthy.', code: 200, data: {} });
   }
+
+  // ---- COST-SHIELD LAYER 1: Chặn bot/crawler rác TRƯỚC KHI chạm D1 (0 rows read)
+  const botBlocked = checkBotShield(req, path);
+  if (botBlocked) return botBlocked;
+
+  // ---- COST-SHIELD LAYER 2: Cầu dao cứng KV (< $20/tháng) — trả 503 TRƯỚC KHI chạm D1
+  const killRes = await checkKillSwitchResponse(env, path);
+  if (killRes) return killRes;
+
+  // ---- COST-SHIELD LAYER 3: Rate limit toàn cục + giới hạn chặt endpoint đọc D1 nặng
+  const clientIp = req.headers.get('CF-Connecting-IP') || 'unknown';
+  if (env.API_LIMITER && !path.startsWith('/api/admin/')) {
+    const { success } = await env.API_LIMITER.limit({ key: `api:${clientIp}` });
+    if (!success) return err(429, 'Quá nhiều yêu cầu trong 1 phút. Vui lòng thử lại sau giây lát.');
+  }
+  const isHeavyRead =
+    path === '/api/search' ||
+    path === '/api/area-drilldown' ||
+    path === '/api/price-history' ||
+    path === '/api/market-heatmap' ||
+    path === '/api/wards' ||
+    (m === 'GET' && path.startsWith('/api/collections/') && !req.headers.get('Authorization'));
+  if (isHeavyRead && env.HEAVY_LIMITER) {
+    const { success } = await env.HEAVY_LIMITER.limit({ key: `heavy:${clientIp}` });
+    if (!success) return err(429, 'Giới hạn 15 lượt truy vấn dữ liệu/phút để bảo vệ hệ thống. Vui lòng chờ vài giây.');
+  }
   if (path === '/api/expand-maps' && m === 'GET') return expandMapsLink(url);
   if (path === '/api/live-search' && m === 'GET') return liveSearch(url);
   if (path === '/api/tile-proxy' && m === 'GET') return tileProxy(url);
   if (path === '/api/reverse-geocode' && m === 'GET') return reverseGeocodeApi(url);
   if (path === '/api/geocode' && m === 'GET') return geocodeApi(url);
   if (path === '/api/parcel-info' && m === 'GET') return parcelInfoApi(url);
+  if ((path === '/api/parcel' || path === '/parcel') && m === 'GET') return parcelEndpointApi(env, url);
+  if (path === '/api/parcels/stats' && m === 'GET') return parcelStatsApi(env);
+  if (path === '/api/wards' && m === 'GET') return wardZoningSearchApi(env, url);
   if (path === '/api/search' && m === 'GET') return searchAllApi(env, url);
   if (path === '/api/news' && m === 'GET') return listNewsApi(env, url);
   if (path === '/api/changelog' && m === 'GET') return listChangelogApi(env);
@@ -1448,6 +1543,9 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (path === '/api/admin/analytics' && m === 'GET') return adminAnalyticsApi(env, url);
     if (path === '/api/admin/quota-config' && m === 'GET') return adminGetQuotaConfigApi(env);
     if (path === '/api/admin/quota-config' && m === 'PUT') return adminUpdateQuotaConfigApi(env, req);
+    if (path === '/api/admin/cost-guard' && m === 'GET') return adminGetCostGuardApi(env);
+    if (path === '/api/admin/cost-guard/refresh' && m === 'POST') return adminRefreshCostGuardApi(env);
+    if (path === '/api/admin/cost-guard/toggle' && m === 'POST') return adminToggleCostGuardApi(env, req);
     if (path === '/api/admin/changelog' && m === 'POST') return createChangelogApi(env, req);
     const clDel = /^\/api\/admin\/changelog\/([a-z0-9_]+)$/.exec(path);
     if (clDel && m === 'DELETE') return deleteChangelogApi(env, clDel[1]);
@@ -1487,8 +1585,8 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (!rm || !COLLECTIONS[rm[1]]) return err(404, "The requested resource wasn't found.");
   const [, collection, id] = rm;
 
-  // đọc: mở cho mọi người (listRule/viewRule = "")
-  if (m === 'GET' || m === 'HEAD') return id ? getRecord(env, collection, id) : listRecords(env, collection, url);
+  // đọc: mở cho mọi người (listRule/viewRule = "") — có Edge Cache & chặn phân trang ẩn danh sâu
+  if (m === 'GET' || m === 'HEAD') return id ? getRecord(env, collection, id) : listRecords(env, collection, url, req);
 
   // ghi: chỉ tài khoản quản trị (create/update/deleteRule = @request.auth.email = ADMIN_EMAIL)
   const u = await authUser(req, env);
@@ -1514,14 +1612,23 @@ export default {
     }
     return env.ASSETS.fetch(req);
   },
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    // Hằng ngày lúc 09:00 sáng VN (02:00 UTC): vừa cào tin nóng BĐS vừa quét Rada giá đất & lưu snapshot hằng ngày
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    // Cron mỗi 15 phút: kiểm tra D1 rowsRead/rowsWritten + Workers requests qua Cloudflare GraphQL → tự bật cầu dao KV < $20
+    if (controller.cron === '*/15 * * * *') {
+      ctx.waitUntil(runCostGuardAudit(env));
+      return;
+    }
+    // Hằng ngày lúc 09:00 sáng VN (02:00 UTC): kiểm tra Cost-Guard + cào tin nóng BĐS + quét Rada giá đất
     ctx.waitUntil(
-      Promise.all([
-        refreshHotNews(env),
-        runRadarSweep(env, 'cron-daily'),
-        cleanupOldUsage(env),
-      ]),
+      (async () => {
+        const st = await runCostGuardAudit(env);
+        if (st.killed) return; // Nếu cầu dao đang ngắt thì dừng luôn cron nặng để bảo vệ ngân sách!
+        await Promise.all([
+          refreshHotNews(env),
+          runRadarSweep(env, 'cron-daily'),
+          cleanupOldUsage(env),
+        ]);
+      })(),
     );
   },
 } satisfies ExportedHandler<Env>;

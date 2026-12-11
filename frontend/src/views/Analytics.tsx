@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Bar, Empty, Panel, SectionTitle, Stat } from '../components/Panel';
 import AdminQuotaPanel from '../components/AdminQuotaPanel';
+import AdminCostGuardPanel from '../components/AdminCostGuardPanel';
 import { getSession } from '../lib/session';
 
 type AnalyticsResp = {
@@ -443,6 +444,8 @@ export default function Analytics() {
           </div>
         )}
       </Panel>
+      {/* Bảo vệ ngân sách cứng Cloudflare < $20/tháng (Cron 15p + KV Kill-Switch) */}
+      <AdminCostGuardPanel />
       {/* Quản lý Hạn mức theo ngày (Daily Quota), Công tắc Kill-Switch & Pro Waitlist */}
       <AdminQuotaPanel />
     </div>

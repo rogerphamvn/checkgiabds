@@ -17,6 +17,8 @@ type Props = {
   base?: BaseKey;
   overlays?: OverlayState[];
   polygon?: LatLng[] | null;
+  parcelCentroid?: LatLng | null;
+  parcelPopupHtml?: string | null;
   showBaseSwitcher?: boolean;
   onOverlayOpacityChange?: (opacity: number) => void;
 };
@@ -76,6 +78,8 @@ export default function MapPanel({
   base = 'google-roadmap',
   overlays,
   polygon,
+  parcelCentroid,
+  parcelPopupHtml,
   showBaseSwitcher = true,
   onOverlayOpacityChange,
 }: Props) {
@@ -178,15 +182,30 @@ export default function MapPanel({
     if (polygon && polygon.length >= 3) {
       const ring = polygon.map((p) => [p.lat, p.lng]) as [number, number][];
       const shape = L.polygon(ring, {
-        color: '#E8B44A',
-        weight: 2,
-        opacity: 0.9,
-        fillColor: '#E8B44A',
-        fillOpacity: 0.12,
+        color: '#FFD400',
+        weight: 2.2,
+        opacity: 0.95,
+        fillColor: '#FFD400',
+        fillOpacity: 0.16,
       }).addTo(group);
-      map.fitBounds(shape.getBounds(), { padding: [30, 30] });
+      if (parcelPopupHtml) {
+        shape.bindPopup(parcelPopupHtml, { maxWidth: 280 });
+      }
+      map.fitBounds(shape.getBounds(), { padding: [48, 48], maxZoom: 18 });
     }
-  }, [marker, center.lat, center.lng, radiusKm, zoom, polygon]);
+    if (parcelCentroid) {
+      const cm = L.circleMarker([parcelCentroid.lat, parcelCentroid.lng], {
+        radius: 6,
+        color: '#FFD400',
+        weight: 2,
+        fillColor: '#0A0B0A',
+        fillOpacity: 0.85,
+      }).addTo(group);
+      if (parcelPopupHtml) {
+        cm.bindPopup(parcelPopupHtml, { maxWidth: 280 }).openPopup();
+      }
+    }
+  }, [marker, center.lat, center.lng, radiusKm, zoom, polygon, parcelCentroid, parcelPopupHtml]);
 
   // Lớp phủ quy hoạch: luôn nằm trong zoningPane (trên Google Vệ tinh/Đường phố) + hỗ trợ maxNativeZoom để zoom sát không biến mất
   useEffect(() => {

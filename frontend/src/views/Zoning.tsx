@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import MapPanel, { type OverlayState } from '../components/MapPanel';
 import ZoningLegend from '../components/ZoningLegend';
-import { fetchParcelInfo, type ParcelInfo } from '../lib/market';
+import { fetchNationalParcel, fetchParcelInfo, type NationalParcelRes, type ParcelInfo } from '../lib/market';
 import { reverseGeocode, type GeoPlace } from '../lib/geocode';
 import { latLngToVn2000 } from '../lib/geo';
 import {
@@ -58,6 +58,17 @@ function fmtM2(v?: number): string {
   return `${Math.round(v).toLocaleString('vi-VN')} đ/m²`;
 }
 
+function fmtVnd(v?: number | null): string {
+  if (!v || !Number.isFinite(v)) return '—';
+  if (v >= 1e9) return `${(v / 1e9).toFixed(2)} tỷ`;
+  if (v >= 1e6) return `${(v / 1e6).toFixed(1)} tr`;
+  return `${Math.round(v).toLocaleString('vi-VN')} đ`;
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
+}
+
 export default function Zoning() {
   const [base, setBase] = useState<BaseKey>('google-roadmap');
   const [reg, setReg] = useState<LayerRegistry>({ version: 1, layers: [], sources: [] });
@@ -74,8 +85,9 @@ export default function Zoning() {
   const [layerQuery, setLayerQuery] = useState('');
   const [visibleCap, setVisibleCap] = useState(40);
 
-  // Thông tin tại điểm click (Hình 2)
+  // Thông tin tại điểm click (Ghép 3 khối: Thửa đất 32,8M · Quy hoạch · Giá thị trường)
   const [parcel, setParcel] = useState<ParcelInfo | null>(null);
+  const [natParcel, setNatParcel] = useState<NationalParcelRes | null>(null);
   const [parcelBusy, setParcelBusy] = useState(false);
   const [pickedPlace, setPickedPlace] = useState<GeoPlace | null>(null);
   const [selectedCode, setSelectedCode] = useState<string>('');
@@ -140,8 +152,9 @@ export default function Zoning() {
   const inspectPoint = async (p: { lat: number; lng: number }, codeOverride?: string) => {
     setMarker(p);
     setCenter(p);
-    setZoom((z) => Math.max(z, 15));
+    setZoom((z) => Math.max(z, 16));
     setParcel(null);
+    setNatParcel(null);
     setPickedPlace(null);
     setQuickPrice(null);
     setParcelBusy(true);
@@ -152,8 +165,10 @@ export default function Zoning() {
       ]);
       setParcel(pi);
       setPickedPlace(pl);
-      const effCode = codeOverride || (pi?.available && pi.code ? pi.code : '');
-      if (pi?.available && pi.code && !codeOverride) setSelectedCode(pi.code);
+      const np = await fetchNationalParcel(p.lat, p.lng, pl?.state || undefined).catch(() => null);
+      setNatParcel(np);
+      const effCode = codeOverride || (pi?.available && pi.code && pi.code !== 'QHXD' ? pi.code : '');
+      if (pi?.available && pi.code && pi.code !== 'QHXD' && !codeOverride) setSelectedCode(pi.code);
       if (pl?.state || pl?.suburb || pl?.road) {
         const qs = new URLSearchParams({ limit: '12' });
         if (pl.state) qs.set('province', pl.state);
@@ -272,13 +287,33 @@ export default function Zoning() {
   const vn2000 = marker ? latLngToVn2000(marker, 105) : null;
   const activeLandCodeObj = LAND_CODES.find((x) => x.code === (selectedCode || (parcel?.available ? parcel.code : '')));
 
+  const activePolygon = parcel?.polygon || natParcel?.polygon || null;
+  const parcelCentroid = natParcel?.found && typeof natParcel.lat === 'number' && typeof natParcel.lng === 'number'
+    ? { lat: natParcel.lat, lng: natParcel.lng }
+    : parcel?.centroid || null;
+  const parcelPopupHtml = useMemo(() => {
+    if (!natParcel?.found) return null;
+    const areaStr = natParcel.area_m2 ? `${natParcel.area_m2.toLocaleString('vi-VN')} m²` : 'Chưa rõ m²';
+    const provStr = escapeHtml(natParcel.province_label || pickedPlace?.state || natParcel.province_slug || 'Việt Nam');
+    const qhStr = natParcel.in_qhxd ? '<span style="color:#34d399;font-weight:700">Có (trong QHXD)</span>' : '<span style="color:#94a3b8">Ngoài vùng QHXD</span>';
+    const est = natParcel.valuation?.est_total_median_vnd
+      ? `<div style="margin-top:4px;padding-top:4px;border-top:1px solid rgba(255,255,255,0.12)">Ước tính trung vị: <b style="color:#E8B44A">${fmtVnd(natParcel.valuation.est_total_median_vnd)}</b></div>`
+      : '';
+    return `<div style="font-size:12px;line-height:1.45;color:#0f172a">
+      <div style="font-weight:800;font-size:13px">${areaStr}</div>
+      <div>${provStr} · cách ${natParcel.distance_m ?? 0} m</div>
+      <div>QHXD: ${qhStr}</div>${est}
+      <div style="font-size:10px;color:#64748b;margin-top:4px">Tâm thửa tham khảo (không có số tờ/thửa/chủ)</div>
+    </div>`;
+  }, [natParcel, pickedPlace]);
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="font-display font-extrabold text-mist-100" style={{ fontSize: 'var(--fs-h2)' }}>Bản đồ quy hoạch</h1>
+          <h1 className="font-display font-extrabold text-mist-100" style={{ fontSize: 'var(--fs-h2)' }}>Bản đồ quy hoạch &amp; Thửa đất</h1>
           <div className="label-xs mt-1">
-            Nền Google thật · {allLayers.length.toLocaleString('vi-VN')} lớp quy hoạch công khai · kéo độ mờ đối chiếu ảnh vệ tinh
+            Nền Google thật · {allLayers.length.toLocaleString('vi-VN')} lớp quy hoạch · 14.440 phường · 32,8 triệu thửa (59 tỉnh)
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -298,7 +333,9 @@ export default function Zoning() {
           <MapPanel
             center={center}
             marker={marker}
-            polygon={parcel?.polygon || null}
+            polygon={activePolygon}
+            parcelCentroid={parcelCentroid}
+            parcelPopupHtml={parcelPopupHtml}
             zoom={zoom}
             base={base}
             overlays={overlays}
@@ -438,6 +475,60 @@ export default function Zoning() {
                     </div>
                   )}
                   <div className="text-mist-500">{parcel?.owner_note}</div>
+                </div>
+              )}
+
+              {/* Ghép 3 khối: Thửa đất 32,8M · Quy hoạch · Ước tính giá trị (Trung vị + P25–P75) */}
+              {natParcel?.found && (
+                <div className="panel-flat p-2.5 border border-gold-500/25 space-y-1.5" style={{ fontSize: 'var(--fs-micro)' }}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-gold-400">Báo cáo 3 khối tại thửa</span>
+                    <span className={`chip ${natParcel.in_qhxd ? 'chip-jade' : ''}`}>
+                      {natParcel.in_qhxd ? 'Trong QHXD' : 'Ngoài QHXD số hóa'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div>
+                      <div className="text-mist-400 text-[10px]">Diện tích thửa (tâm)</div>
+                      <div className="num text-mist-100 font-bold">
+                        {natParcel.area_m2 ? `${natParcel.area_m2.toLocaleString('vi-VN')} m²` : '—'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-mist-400 text-[10px]">Độ khớp vị trí</div>
+                      <div className="num text-mist-200">
+                        {natParcel.inside_polygon ? 'Đúng trong thửa' : `Cách ${natParcel.distance_m} m`}
+                        {typeof natParcel.latency_ms === 'number' ? ` · ${natParcel.latency_ms}ms` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  {natParcel.valuation && (
+                    <div className="pt-1.5 border-t border-white/[0.06] space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-mist-400">Trung vị tỉnh ({natParcel.valuation.sample_n.toLocaleString('vi-VN')} tin):</span>
+                        <span className="num text-gold-400 font-semibold">{fmtM2(natParcel.valuation.median_vnd_per_m2)}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-mist-400">Biên độ P25–P75:</span>
+                        <span className="num text-mist-300">
+                          {fmtM2(natParcel.valuation.p25_vnd_per_m2)} – {fmtM2(natParcel.valuation.p75_vnd_per_m2)}
+                        </span>
+                      </div>
+                      {natParcel.valuation.est_total_median_vnd ? (
+                        <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/[0.06]">
+                          <span className="text-mist-200 font-medium">Ước tính thửa (trung vị):</span>
+                          <span className="num text-jade-400 font-bold">
+                            {fmtVnd(natParcel.valuation.est_total_median_vnd)}
+                          </span>
+                        </div>
+                      ) : natParcel.valuation.area_outlier_warning ? (
+                        <div className="text-clay-300 text-[11px]">{natParcel.valuation.area_outlier_warning}</div>
+                      ) : null}
+                    </div>
+                  )}
+                  <div className="text-mist-500 text-[10px] leading-snug pt-1 border-t border-white/[0.06]">
+                    {natParcel.accuracy_note} {natParcel.legal_disclaimer}
+                  </div>
                 </div>
               )}
 
