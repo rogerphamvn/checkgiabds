@@ -546,8 +546,10 @@ export async function priceHistoryApi(env: Env, url: URL, req?: Request): Promis
   const solidPoints = allPoints.filter((p) => !p.thin);
   const points = (solidPoints.length >= 3 ? solidPoints : allPoints).slice(-14);
 
-  // Tính 3 chỉ số đầu trang (kiểu Batdongsan) trên các điểm đủ mẫu (>= 3 tin)
-  const calcPoints = points.filter((p) => !p.thin);
+  // Tính 3 chỉ số đầu trang trên các điểm đủ dày: khi tổng mẫu >= 100 tin, ưu tiên mốc >= 10 tin làm gốc tính % biến động & đỉnh để tránh 1 mốc 3–5 tin làm lệch cả biểu đồ
+  const minAnchorN = activeRows.length >= 100 ? 10 : 3;
+  const densePoints = points.filter((p) => p.n >= minAnchorN);
+  const calcPoints = densePoints.length >= 2 ? densePoints : points.filter((p) => !p.thin);
   const latest = calcPoints[calcPoints.length - 1] || points[points.length - 1] || null;
   const earliest = calcPoints.length >= 2 ? calcPoints[0] : null;
 
@@ -564,6 +566,10 @@ export async function priceHistoryApi(env: Env, url: URL, req?: Request): Promis
     latest && peak && peak.median > 0
       ? Number((((latest.median - peak.median) / peak.median) * 100).toFixed(1))
       : null;
+
+  const sampleShift = Boolean(
+    latest && earliest && earliest.n > 0 && (latest.n / earliest.n >= 5 || earliest.n / latest.n >= 5),
+  );
 
   const overall = calcStats(activeRows.map((r) => r.price));
 
@@ -585,6 +591,8 @@ export async function priceHistoryApi(env: Env, url: URL, req?: Request): Promis
       change_pct: changePct,
       change_from_label: earliest?.label ?? '',
       change_to_label: latest?.label ?? '',
+      earliest_n: earliest?.n ?? 0,
+      sample_shift: sampleShift,
       peak_median: peak?.median ?? null,
       peak_label: peak?.label ?? '',
       vs_peak_pct: vsPeakPct,

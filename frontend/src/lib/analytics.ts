@@ -21,6 +21,8 @@ export type PriceHistorySummary = {
   change_pct: number | null;
   change_from_label: string;
   change_to_label: string;
+  earliest_n?: number;
+  sample_shift?: boolean;
   peak_median: number | null;
   peak_label: string;
   vs_peak_pct: number | null;

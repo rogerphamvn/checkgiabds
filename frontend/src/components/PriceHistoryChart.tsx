@@ -251,6 +251,11 @@ export default function PriceHistoryChart({
             {changePct === null
               ? 'Chưa đủ 2 mốc có ≥ 3 tin để tính % biến động'
               : `Giá bán ${changePct >= 0 ? 'đã tăng' : 'đã giảm'} trong kỳ ${summary?.change_from_label} – ${summary?.change_to_label}`}
+            {summary?.sample_shift && summary.earliest_n ? (
+              <span className="block text-gold-400/85 mt-0.5" style={{ fontSize: '10.5px' }}>
+                Lưu ý: quy mô mẫu đổi mạnh ({summary.earliest_n} → {summary.latest_n} tin do bổ sung thêm khu vực/nguồn)
+              </span>
+            ) : null}
           </div>
         </div>
 
