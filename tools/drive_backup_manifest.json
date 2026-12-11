@@ -1,0 +1,45 @@
+{
+  "drive_account": "francisnguyenfr@gmail.com",
+  "folder_name": "CheckGiaBDS-Backup",
+  "folder_id": "1NiPmj2hiQEsNb_fpRbd2bkn7qB4qTjxp",
+  "folder_url": "https://drive.google.com/drive/folders/1NiPmj2hiQEsNb_fpRbd2bkn7qB4qTjxp",
+  "sync_interval_days": 3,
+  "files": [
+    {
+      "local_name": "01-Bao-Cao-Tong-Hop-34-Tinh-CheckGiaBDS.xlsx",
+      "drive_id": "1zTFqi2eY0HyjFXQfcxBVPKXrxRKsRwHU28S1PY3YuW4",
+      "mime_type": "application/vnd.google-apps.spreadsheet",
+      "url": "https://docs.google.com/spreadsheets/d/1zTFqi2eY0HyjFXQfcxBVPKXrxRKsRwHU28S1PY3YuW4"
+    },
+    {
+      "local_name": "02-Du-Lieu-Tin-Rao-Da-Nguon-T12-2026.xlsx",
+      "drive_id": "1ZKKnx3QZJ1eEh4Cks7j8FoA2d06gf2G39VdAXIsoMh4",
+      "mime_type": "application/vnd.google-apps.spreadsheet",
+      "url": "https://docs.google.com/spreadsheets/d/1ZKKnx3QZJ1eEh4Cks7j8FoA2d06gf2G39VdAXIsoMh4"
+    },
+    {
+      "local_name": "03-Danh-Muc-5070-Lop-Quy-Hoach.xlsx",
+      "drive_id": "1snB2G4EEXTyAoUHHlEDyG3Oek4q4_pqUjzAUE86L6Ro",
+      "mime_type": "application/vnd.google-apps.spreadsheet",
+      "url": "https://docs.google.com/spreadsheets/d/1snB2G4EEXTyAoUHHlEDyG3Oek4q4_pqUjzAUE86L6Ro"
+    },
+    {
+      "local_name": "04-Backup-Bang-Gia-Nha-Nuoc-573k-Full.zip",
+      "drive_id": "1hL4cSzHI2ELsumgG3TQ8EO4Ecs35bOol",
+      "mime_type": null,
+      "url": "https://drive.google.com/file/d/1hL4cSzHI2ELsumgG3TQ8EO4Ecs35bOol/view"
+    },
+    {
+      "local_name": "05-Backup-Kho-Tin-Guland-33k-Master.csv.gz",
+      "drive_id": "16Mrr5S-GfKqUhBvRfhk8AWgiBkxe-go6",
+      "mime_type": null,
+      "url": "https://drive.google.com/file/d/16Mrr5S-GfKqUhBvRfhk8AWgiBkxe-go6/view"
+    },
+    {
+      "local_name": "06-Bao-Cao-User-Traffic-He-Thong.xlsx",
+      "drive_id": "18Ro3SvqsTbSsqQ9K2fvvNfG8SYCEI6JS9Ih70BzBpfs",
+      "mime_type": "application/vnd.google-apps.spreadsheet",
+      "url": "https://docs.google.com/spreadsheets/d/18Ro3SvqsTbSsqQ9K2fvvNfG8SYCEI6JS9Ih70BzBpfs"
+    }
+  ]
+}

@@ -318,8 +318,110 @@ def main() -> int:
         shutil.copy2(gl_master, f5)
         print(f"  Saved {f5.name} ({f5.stat().st_size:,} bytes)", flush=True)
 
+    # ── WORKBOOK 6: Users, Traffic Analytics (30d), Cost-Guard & Changelog ──
+    print("5) Fetching live Traffic (30d), Users, Cost-Guard & Changelog...", flush=True)
+    an = fetch_api("/api/admin/analytics?days=30", token=tok)
+    cg = fetch_api("/api/admin/cost-guard", token=tok)
+    cl_res = fetch_api("/api/changelog", token=tok)
+    try:
+        us_res = fetch_api("/api/admin/users", token=tok)
+    except Exception:
+        us_res = {"users": []}
+
+    wb6 = openpyxl.Workbook()
+
+    # Sheet 6.1: Tổng quan Traffic 30 ngày + Thiết bị + Thành phố + Cost-Guard
+    ws_t = wb6.active
+    ws_t.title = "Tong-Quan-Traffic-30d"
+    ws_t.append(["Nhóm chỉ số", "Chỉ số", "Giá trị", "Ghi chú / Chi tiết"])
+    tot = an.get("totals") or {}
+    devs = an.get("devices") or {}
+    kpi_rows = [
+        ("Traffic 30 ngày", "Tổng lượt xem trang (Pageviews)", int(tot.get("pageviews") or 0), f"Cập nhật {now_label}"),
+        ("Traffic 30 ngày", "Khách truy cập duy nhất (Unique Visitors)", int(tot.get("unique_visitors") or 0), f"Online 15p gần nhất: {an.get('online_15m', 0)}"),
+        ("Traffic 30 ngày", "Số phiên truy cập (Sessions)", int(tot.get("sessions") or 0), f"TB {tot.get('avg_views_per_session', 0)} trang/phiên"),
+        ("Traffic 30 ngày", "Số lượt tra cứu / tìm kiếm", int(tot.get("searches") or 0), ""),
+        ("Người dùng", "Tổng tài khoản đã đăng ký", int(tot.get("total_registered_users") or len(us_res.get("users") or [])), f"Đăng ký mới 30d: {tot.get('signups', 0)}"),
+        ("Người dùng", "Khách đã đăng nhập (30d)", int(tot.get("signed_in_visitors") or 0), ""),
+        ("Người dùng", "Khách vãng lai (30d)", int(tot.get("guest_visitors") or 0), ""),
+        ("Thiết bị", "Desktop / Mobile / Tablet", f"{devs.get('desktop', 0)} / {devs.get('mobile', 0)} / {devs.get('tablet', 0)}", f"Tỷ lệ Mobile: {tot.get('mobile_pct', 0)}%"),
+        ("Cloudflare Cost-Guard", "Trạng thái & Hóa đơn ước tính", f"{cg.get('status', 'ok')} · ${cg.get('est_bill_usd', 5)}/tháng", "Trần cứng: $20/tháng"),
+        ("Cloudflare Cost-Guard", "D1 Rows Read (tháng)", int(cg.get("d1_rows_read") or 0), "Hạn mức gói $5: 25.000.000.000"),
+        ("Cloudflare Cost-Guard", "D1 Rows Written (tháng)", int(cg.get("d1_rows_written") or 0), "Hạn mức gói $5: 50.000.000"),
+    ]
+    for r in kpi_rows:
+        ws_t.append(clean_row(list(r)))
+    for ref in an.get("referrers") or []:
+        ws_t.append(clean_row(["Nguồn truy cập (Referrer)", ref.get("source") or "", int(ref.get("count") or 0), f"{ref.get('share_pct', 0)}%"]))
+    for c in an.get("cities") or []:
+        ws_t.append(clean_row(["Khu vực truy cập (City)", c.get("city") or "", int(c.get("count") or 0), f"{c.get('share_pct', 0)}%"]))
+    style_sheet(ws_t, {1: 24, 2: 36, 3: 24, 4: 38})
+
+    # Sheet 6.2: Traffic theo ngày (30 ngày)
+    ws_d = wb6.create_sheet("Traffic-Theo-Ngay")
+    ws_d.append(["Ngày", "Nhãn", "Lượt xem (Pageviews)", "Khách (Visitors)", "Lượt tra cứu (Searches)"])
+    for drow in an.get("daily") or []:
+        ws_d.append(clean_row([
+            drow.get("date") or "",
+            drow.get("label") or "",
+            int(drow.get("pageviews") or 0),
+            int(drow.get("visitors") or 0),
+            int(drow.get("searches") or 0),
+        ]))
+    style_sheet(ws_d, {1: 14, 2: 10, 3: 22, 4: 18, 5: 22})
+
+    # Sheet 6.3: Hành vi người dùng (Top Tabs, Top Actions, Top Targets)
+    ws_b = wb6.create_sheet("Hanh-Vi-User-Top-Tab")
+    ws_b.append(["Loại thống kê", "Mục / Hành động / Khu vực", "Số lượt", "Khách duy nhất", "Tỷ trọng (%)"])
+    for t in an.get("top_tabs") or []:
+        ws_b.append(clean_row(["Top Mục / Tab", t.get("label") or t.get("tab") or "", int(t.get("views") or 0), int(t.get("visitors") or 0), t.get("share_pct")]))
+    for a in an.get("top_actions") or []:
+        ws_b.append(clean_row(["Top Hành động", a.get("label") or a.get("event_type") or "", int(a.get("count") or 0), None, None]))
+    for tg in an.get("top_targets") or []:
+        ws_b.append(clean_row(["Top Khu vực / Tỉnh được bấm", f"{tg.get('target') or ''} ({tg.get('event_type') or ''})", int(tg.get("count") or 0), None, None]))
+    style_sheet(ws_b, {1: 28, 2: 40, 3: 14, 4: 16, 5: 14})
+
+    # Sheet 6.4: Danh sách tài khoản User (chỉ thông tin an toàn, không chứa mật khẩu/token)
+    ws_u = wb6.create_sheet("Danh-Sach-User")
+    ws_u.append(["STT", "ID", "Email", "Tên hiển thị", "Vai trò", "Phương thức đăng nhập", "Ngày tạo", "Cập nhật gần nhất"])
+    for idx, u in enumerate(us_res.get("users") or [], 1):
+        ws_u.append(clean_row([
+            idx,
+            u.get("id") or "",
+            u.get("email") or "",
+            u.get("name") or "",
+            u.get("role") or "user",
+            u.get("auth_provider") or "password",
+            u.get("created") or "",
+            u.get("updated") or "",
+        ]))
+    style_sheet(ws_u, {1: 6, 2: 20, 3: 32, 4: 24, 5: 14, 6: 22, 7: 22, 8: 22})
+
+    # Sheet 6.5: Nhật ký phiên bản (Changelog)
+    ws_cl = wb6.create_sheet("Changelog-He-Thong")
+    ws_cl.append(["Phiên bản", "Danh mục", "Tiêu đề", "Ngày phát hành", "Điểm nổi bật"])
+    cl_items = cl_res.get("items") or cl_res.get("changelog") or (cl_res if isinstance(cl_res, list) else [])
+    for item in cl_items:
+        hl = item.get("highlights") or []
+        if isinstance(hl, str):
+            hl_str = hl
+        else:
+            hl_str = " | ".join(str(x) for x in hl)
+        ws_cl.append(clean_row([
+            item.get("version") or "",
+            item.get("category") or "",
+            item.get("title") or "",
+            item.get("created") or item.get("date") or "",
+            hl_str[:500],
+        ]))
+    style_sheet(ws_cl, {1: 12, 2: 14, 3: 42, 4: 22, 5: 70})
+
+    f6 = OUT_DIR / "06-Bao-Cao-User-Traffic-He-Thong.xlsx"
+    wb6.save(f6)
+    print(f"  Saved {f6.name} ({f6.stat().st_size:,} bytes)", flush=True)
+
     total_mb = sum(p.stat().st_size for p in OUT_DIR.iterdir() if p.is_file()) / (1024 * 1024)
-    print(f"EXPORT_DRIVE_BACKUP_OK: 5 files ready in {OUT_DIR} (total={total_mb:.2f} MB)", flush=True)
+    print(f"EXPORT_DRIVE_BACKUP_OK: 6 files ready in {OUT_DIR} (total={total_mb:.2f} MB)", flush=True)
     return 0
 
 

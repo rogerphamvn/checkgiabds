@@ -1594,6 +1594,12 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (path === '/api/admin/chat' && m === 'POST') return adminChatApi(env, req);
     if (path === '/api/admin/chat/history' && m === 'GET') return adminChatHistoryApi(env);
     if (path === '/api/admin/analytics' && m === 'GET') return adminAnalyticsApi(env, url);
+    if (path === '/api/admin/users' && m === 'GET') {
+      const { results } = await env.DB.prepare(
+        `SELECT id, email, name, role, auth_provider, created, updated FROM users ORDER BY created DESC LIMIT 1000`,
+      ).all();
+      return json({ ok: true, total: (results || []).length, users: results || [] });
+    }
     if (path === '/api/admin/quota-config' && m === 'GET') return adminGetQuotaConfigApi(env);
     if (path === '/api/admin/quota-config' && m === 'PUT') return adminUpdateQuotaConfigApi(env, req);
     if (path === '/api/admin/cost-guard' && m === 'GET') return adminGetCostGuardApi(env);

@@ -154,6 +154,12 @@ def main() -> int:
             log(f"[MARKET 3d] Rada chạy xong: {radar.get('summary') or radar}")
             snap = api_req("/api/radar/snapshot", "POST", {}, token=token, timeout=90)
             log(f"[MARKET 3d] Snapshot cập nhật: {snap}")
+            # Xuất gói 6 file Excel/Backup (Thị trường + Bảng giá NN + Quy hoạch + Traffic + User + Cost-Guard) sẵn sàng đẩy lên Google Drive
+            exp_py = Path(__file__).resolve().parent / "export_drive_backup.py"
+            if exp_py.exists():
+                er = subprocess.run([sys.executable, str(exp_py)], capture_output=True, text=True, timeout=180)
+                tail_e = (er.stdout.strip().splitlines() or [er.stderr.strip()])[-1]
+                log(f"[DRIVE BACKUP 3d] export_drive_backup: {tail_e}")
             state["last_market_refresh"] = now_iso
             state["last_market_result"] = str(radar.get("summary") or "ok")[:200]
         except Exception as e:
