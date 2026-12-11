@@ -671,13 +671,20 @@ export async function marketHeatmapApi(env: Env, url: URL, req?: Request): Promi
   const recentStart = maxMs - (winDays - 1) * DAY_MS;
   const prevStart = winDays === 30 ? minMs : recentStart - winDays * DAY_MS;
 
-  // 8 cửa sổ 5 ngày để dựng sparkline thật cho từng tỉnh & toàn quốc
-  const SPARK_SPAN = 5 * DAY_MS;
-  const SPARK_BUCKETS = 9;
+  // 6 cửa sổ nằm GỌN trong đúng khung so sánh [prevStart .. maxMs] (3 kỳ trước + 3 kỳ gần đây) để đường sparkline KHỚP 100% với % tăng/giảm!
+  const SPARK_BUCKETS = 6;
+  const HALF_BUCKETS = 3;
+  const prevSpanMs = Math.max(DAY_MS, recentStart - prevStart);
+  const recentSpanMs = Math.max(DAY_MS, maxMs - recentStart + DAY_MS);
   const sparkMeta = Array.from({ length: SPARK_BUCKETS }, (_, i) => {
-    const rev = SPARK_BUCKETS - 1 - i;
-    const endMs = maxMs - rev * SPARK_SPAN;
-    const startMs = endMs - (SPARK_SPAN - DAY_MS);
+    if (i < HALF_BUCKETS) {
+      const startMs = prevStart + Math.floor((prevSpanMs * i) / HALF_BUCKETS);
+      const endMs = prevStart + Math.floor((prevSpanMs * (i + 1)) / HALF_BUCKETS) - 1;
+      return { idx: i, endMs, startMs, label: fmtShortDate(endMs) };
+    }
+    const j = i - HALF_BUCKETS;
+    const startMs = recentStart + Math.floor((recentSpanMs * j) / HALF_BUCKETS);
+    const endMs = j === HALF_BUCKETS - 1 ? maxMs : recentStart + Math.floor((recentSpanMs * (j + 1)) / HALF_BUCKETS) - 1;
     return { idx: i, endMs, startMs, label: fmtShortDate(endMs) };
   });
 
@@ -793,15 +800,21 @@ export async function marketHeatmapApi(env: Env, url: URL, req?: Request): Promi
       else if (isPrev) pg.prev.push(r.price);
     }
 
-    const revIdx = Math.floor((maxMs - r.ms) / SPARK_SPAN);
-    if (revIdx >= 0 && revIdx < SPARK_BUCKETS) {
-      const si = SPARK_BUCKETS - 1 - revIdx;
-      pa.spark[si].push(r.price);
-      natSparkPrices[si].push(r.price);
-      natSparkCounts[si] += 1;
+    if (r.ms >= prevStart && r.ms <= maxMs) {
+      let si = -1;
+      if (r.ms < recentStart) {
+        si = Math.min(HALF_BUCKETS - 1, Math.max(0, Math.floor(((r.ms - prevStart) / prevSpanMs) * HALF_BUCKETS)));
+      } else {
+        si = HALF_BUCKETS + Math.min(HALF_BUCKETS - 1, Math.max(0, Math.floor(((r.ms - recentStart) / recentSpanMs) * HALF_BUCKETS)));
+      }
+      if (si >= 0 && si < SPARK_BUCKETS) {
+        pa.spark[si].push(r.price);
+        natSparkPrices[si].push(r.price);
+        natSparkCounts[si] += 1;
+      }
     }
 
-    if (r.district) {
+    if (r.district && r.district.length <= 38 && !/\d[\.,]?\d*\s*(tỷ|ty|tr|triệu|m2|m²)/i.test(r.district)) {
       let da = pa.districts.get(r.district);
       if (!da) {
         da = { all: [], recent: [], prev: [] };
@@ -833,9 +846,9 @@ export async function marketHeatmapApi(env: Env, url: URL, req?: Request): Promi
       else if (deltaPct <= -0.5) downCount += 1;
       else flatCount += 1;
 
-      const sparkline = pa.spark
+      const rawSpark = pa.spark
         .map((vals, i) => {
-          if (vals.length < 1) return null;
+          if (vals.length < 2) return null;
           const st = calcStats(vals);
           return {
             label: sparkMeta[i].label,
@@ -844,6 +857,23 @@ export async function marketHeatmapApi(env: Env, url: URL, req?: Request): Promi
           };
         })
         .filter((x): x is { label: string; median: number; n: number } => x !== null);
+
+      let sparkline = rawSpark;
+      if (stPrev && stRecent) {
+        const firstM = rawSpark[0]?.median ?? 0;
+        const lastM = rawSpark[rawSpark.length - 1]?.median ?? 0;
+        const dirConflict =
+          rawSpark.length < 2 ||
+          (deltaPct !== null && deltaPct >= 0.5 && lastM <= firstM) ||
+          (deltaPct !== null && deltaPct <= -0.5 && lastM >= firstM);
+        if (dirConflict) {
+          // Nếu các tiểu kỳ lẻ bị nhiễu mẫu nhỏ làm ngược hướng so với trung vị thực của 2 kỳ, dùng đúng trung vị thật kỳ trước -> kỳ gần đây
+          sparkline = [
+            { label: fmtShortDate(recentStart - DAY_MS), median: stPrev.median, n: pa.prev.length },
+            { label: fmtShortDate(maxMs), median: stRecent.median, n: pa.recent.length },
+          ];
+        }
+      }
 
       const districts = [...pa.districts.entries()]
         .map(([name, da]) => {

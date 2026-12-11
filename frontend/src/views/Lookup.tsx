@@ -49,6 +49,9 @@ function matchLandPrice(
   const provN = ctx.provinceNew ? normalize(ctx.provinceNew) : '';
   const provOldN = ctx.provinceOld ? normalize(ctx.provinceOld) : '';
 
+  const hasLocalScope = Boolean(wardN || distN);
+  const minScore = hasLocalScope ? 62 : 40;
+
   return rows
     .filter((r) => matchesLandBucket(ctx.bucket, r.land_type))
     .map((r) => {
@@ -74,13 +77,13 @@ function matchLandPrice(
       else if (road) {
         const parts = road.split(' ').filter((x) => x.length > 2);
         const hit = parts.filter((p) => t.includes(p)).length;
-        if (parts.length && hit > 0) s += (hit / parts.length) * 20;
+        if (parts.length && hit >= 2 && hit / parts.length >= 0.6) s += (hit / parts.length) * 28;
       }
-      // Ưu tiên các dòng ghi rõ xã hoặc huyện, sau đó là bảng chung nông nghiệp của xã/huyện
-      if (!r.ward && !r.district_old) s -= 5;
+      // Ưu tiên dòng đúng xã/huyện & tránh chấm điểm cao cho bảng nông nghiệp gộp nhiều huyện khi đang tìm đất ở
+      if (!r.ward && !r.district_old) s -= 10;
       return { r, s };
     })
-    .filter((x) => x.s >= 40)
+    .filter((x) => x.s >= minScore)
     .sort((a, b) => {
       if (b.s !== a.s) return b.s - a.s;
       const aRes = /đất ở|\b(odt|ont)\b/i.test(a.r.land_type) ? 1 : 0;
@@ -215,28 +218,40 @@ export default function Lookup() {
         setNote('Không lấy được tên địa chỉ từ toạ độ, vui lòng thử bấm Định vị lại.');
       }
 
-      // Tra nhanh bảng giá đất nhà nước từ toàn bộ kho 155k+ dòng trên D1 theo tỉnh/đường/phường
-      if (r.provinceNew || r.provinceOld || geo?.state) {
-        const spQs = new URLSearchParams({ limit: '40' });
-        spQs.set('province', r.provinceNew || geo?.state || r.provinceOld || '');
-        if (geo?.road) spQs.set('q', geo.road);
-        else if (r.ward || geo?.suburb) spQs.set('ward', r.ward || geo?.suburb || '');
-        else if (r.districtOld || geo?.district) spQs.set('district', r.districtOld || geo?.district || '');
-        fetch(`/api/search?${spQs.toString()}`)
-          .then((res) => (res.ok ? res.json() : null))
-          .then((d) => {
-            if (Array.isArray(d?.state_prices) && d.state_prices.length) {
-              setSrvLandPrices(d.state_prices as LandPrice[]);
-            } else {
-              // Fallback theo tỉnh nếu tên đường không khớp chính xác
-              const fb = new URLSearchParams({ limit: '30', province: r.provinceNew || geo?.state || r.provinceOld || '' });
-              fetch(`/api/search?${fb.toString()}`)
-                .then((res2) => (res2.ok ? res2.json() : null))
-                .then((d2) => setSrvLandPrices(Array.isArray(d2?.state_prices) ? (d2.state_prices as LandPrice[]) : []))
-                .catch(() => setSrvLandPrices([]));
-            }
-          })
-          .catch(() => setSrvLandPrices([]));
+      // Tra bảng giá đất nhà nước theo 3 tầng địa phương NGHIÊM NGẶT (Đường tại xã/huyện -> Xã/phường -> Quận/huyện).
+      // TUYỆT ĐỐI KHÔNG rơi về toàn tỉnh (tránh lỗi ở Nhà Bè lại hiện Lê Lợi Quận 1 = 687 tr/m²!)
+      const provQ = r.provinceNew || geo?.state || r.provinceOld || '';
+      const wardQ = (r.ward || geo?.suburb || '').trim();
+      const distQ = (r.districtOld || geo?.district || '').trim();
+      const roadQ = (geo?.road || '').trim();
+      if (provQ) {
+        (async () => {
+          const trySearch = async (params: Record<string, string>): Promise<LandPrice[]> => {
+            const qs = new URLSearchParams({ limit: '25', province: provQ, ...params });
+            const res = await fetch(`/api/search?${qs.toString()}`);
+            if (!res.ok) return [];
+            const d = await res.json();
+            return Array.isArray(d?.state_prices) ? (d.state_prices as LandPrice[]) : [];
+          };
+          let found: LandPrice[] = [];
+          // Tầng 1: đúng tuyến đường trong đúng xã/phường hoặc quận/huyện
+          if (roadQ && (wardQ || distQ)) {
+            found = await trySearch({ q: roadQ, ...(wardQ ? { ward: wardQ } : { district: distQ }) });
+          }
+          // Tầng 2: toàn bộ đoạn đường trong đúng xã/phường vừa bấm (VD: Xã Nhà Bè / Thị trấn Nhà Bè)
+          if (!found.length && wardQ) {
+            found = await trySearch({ ward: wardQ });
+          }
+          // Tầng 3: toàn bộ đoạn đường trong đúng quận/huyện cũ (VD: Huyện Nhà Bè)
+          if (!found.length && distQ) {
+            found = await trySearch({ district: distQ });
+          }
+          // Chỉ fallback cấp tỉnh khi hoàn toàn không xác định được xã lẫn huyện
+          if (!found.length && !wardQ && !distQ && roadQ) {
+            found = await trySearch({ q: roadQ });
+          }
+          setSrvLandPrices(found);
+        })().catch(() => setSrvLandPrices([]));
       } else {
         setSrvLandPrices([]);
       }
@@ -516,20 +531,34 @@ export default function Lookup() {
     return counts;
   }, [areaScope.rows]);
 
-  // Tin rao bán sau khi lọc theo loại đất đang chọn
+  // Tin rao bán sau khi lọc theo loại đất đang chọn — ƯU TIÊN TUYỆT ĐỐI: (3) Đúng tên đường -> (2) Đúng xã/phường vừa bấm -> (1) Cùng quận/huyện -> (0) Lân cận theo khoảng cách gần nhất
   const filteredRows = useMemo(() => {
     const wardN = normalize(resolved?.ward || place?.suburb || '');
+    const distN = normalize(effectiveDistrict);
+    const roadN = normalize((place?.road || '').replace(/^(đường|duong|phố|pho)\s+/i, ''));
     const list = areaScope.rows.filter((l) => matchesLandBucket(landBucket, l.land_type || l.kind, l.land_group));
+
+    const tierOf = (l: Listing): number => {
+      const inWard = Boolean(wardN && l.ward && (normalize(l.ward) === wardN || normalize(l.ward).includes(wardN) || wardN.includes(normalize(l.ward))));
+      const inDist = Boolean(distN && l.district && normalize(l.district) === distN);
+      const hay = normalize(`${l.title || ''} ${l.addr || ''}`);
+      const onRoad = Boolean(roadN && roadN.length >= 3 && hay.includes(roadN));
+      if (onRoad && (inWard || inDist)) return 3;
+      if (inWard) return 2;
+      if (inDist) return 1;
+      return 0;
+    };
+
     return [...list].sort((a, b) => {
-      const aw = wardN && a.ward && normalize(a.ward) === wardN ? 1 : 0;
-      const bw = wardN && b.ward && normalize(b.ward) === wardN ? 1 : 0;
-      if (aw !== bw) return bw - aw;
+      const ta = tierOf(a);
+      const tb = tierOf(b);
+      if (ta !== tb) return tb - ta;
       const ad = typeof a.distance_km === 'number' ? a.distance_km : 9999;
       const bd = typeof b.distance_km === 'number' ? b.distance_km : 9999;
-      if (Math.abs(ad - bd) > 0.2) return ad - bd;
+      if (Math.abs(ad - bd) > 0.15) return ad - bd;
       return (b.collected_at || '').localeCompare(a.collected_at || '');
     });
-  }, [areaScope.rows, landBucket, resolved, place]);
+  }, [areaScope.rows, landBucket, resolved, place, effectiveDistrict]);
 
   const priceRows = useMemo(() => {
     if (!point) return [];
@@ -554,7 +583,19 @@ export default function Lookup() {
   const wardAgg = useMemo(() => findWard(mkt, resolved?.ward || place?.suburb), [mkt, resolved, place]);
   const districtAgg = useMemo(() => findDistrict(mkt, effectiveDistrict), [mkt, effectiveDistrict]);
 
-  const market = useMemo(() => computeMarket(filteredRows), [filteredRows]);
+  // Ưu tiên tính giá trung vị NGAY TẠI xã/phường vừa bấm nếu có >= 3 tin ngay tại vị trí đó; chỉ mở rộng sang lân cận khi xã/phường có < 3 tin
+  const market = useMemo(() => {
+    const wardN = normalize(resolved?.ward || place?.suburb || '');
+    if (wardN && !districtPick) {
+      const exactWardRows = filteredRows.filter(
+        (l) => l.ward && (normalize(l.ward) === wardN || normalize(l.ward).includes(wardN) || wardN.includes(normalize(l.ward))),
+      );
+      if (exactWardRows.length >= 3) {
+        return computeMarket(exactWardRows);
+      }
+    }
+    return computeMarket(filteredRows);
+  }, [filteredRows, resolved, place, districtPick]);
 
   const refText = useMemo(() => {
     const parts: string[] = [];

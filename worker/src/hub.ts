@@ -132,12 +132,13 @@ export async function searchAllApi(env: HubEnv, url: URL, isSuperAdmin = false):
     lpParams.push(`%${provClean}%`, `%${provClean}%`);
   }
   if (ward) {
-    lpWhere.push('(ward LIKE ? OR province_old LIKE ?)');
-    lpParams.push(`%${ward}%`, `%${ward}%`);
+    const wClean = ward.replace(/^(phường|xã|thị trấn|đặc khu)\s+/i, '').trim() || ward;
+    lpWhere.push('(ward LIKE ? OR district_old LIKE ? OR province_old LIKE ?)');
+    lpParams.push(`%${wClean}%`, `%${wClean}%`, `%${wClean}%`);
   } else if (district) {
     const dClean = district.replace(/^(quận|huyện|thị xã|thành phố|tp\.?)\s+/i, '').trim();
     if (dClean) {
-      lpWhere.push('(province_old LIKE ? OR district_old LIKE ? OR ward LIKE ?)');
+      lpWhere.push('(district_old LIKE ? OR ward LIKE ? OR province_old LIKE ?)');
       lpParams.push(`%${dClean}%`, `%${dClean}%`, `%${dClean}%`);
     }
   }
@@ -146,13 +147,15 @@ export async function searchAllApi(env: HubEnv, url: URL, isSuperAdmin = false):
     lpParams.push(effLandType);
   }
   if (textQuery) {
+    const tClean = textQuery.replace(/^(đường|duong|phố|pho)\s+/i, '').trim() || textQuery;
     lpWhere.push('(road LIKE ? OR ward LIKE ? OR segment LIKE ? OR province_old LIKE ? OR land_type LIKE ?)');
-    const like = `%${textQuery}%`;
+    const like = `%${tClean}%`;
     lpParams.push(like, like, like, like, like);
   }
 
+  const is2026Sql = `CASE WHEN effective_date LIKE '2026%' OR decision_no LIKE '%/2025/NQ%' OR decision_no LIKE '%/2026/NQ%' THEN 0 ELSE 1 END`;
   const lpSql = `SELECT id, province, province_old, ward, district_old, road, segment, land_type, price_per_m2, decision_no, effective_date, source_url, note
-    FROM land_prices WHERE ${lpWhere.join(' AND ')} ORDER BY price_per_m2 DESC LIMIT ?`;
+    FROM land_prices WHERE ${lpWhere.join(' AND ')} ORDER BY ${is2026Sql} ASC, price_per_m2 DESC LIMIT ?`;
 
   // ---- B) Tra GIÁ THỊ TRƯỜNG (listings — dùng INDEX `idx_listings_prov_new_price`)
   const lsWhere: string[] = ['price_per_m2 >= 20000'];

@@ -132,8 +132,19 @@ export default function MapPanel({
     map.on('click', (e: L.LeafletMouseEvent) => pickRef.current?.({ lat: e.latlng.lat, lng: e.latlng.lng }));
     mapRef.current = map;
     layerRef.current = group;
-    setTimeout(() => map.invalidateSize(), 200);
+    const t1 = setTimeout(() => map.invalidateSize(), 200);
+    const t2 = setTimeout(() => map.invalidateSize(), 700);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && boxRef.current) {
+      ro = new ResizeObserver(() => {
+        map.invalidateSize({ animate: false });
+      });
+      ro.observe(boxRef.current);
+    }
     return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      ro?.disconnect();
       map.remove();
       mapRef.current = null;
       layerRef.current = null;

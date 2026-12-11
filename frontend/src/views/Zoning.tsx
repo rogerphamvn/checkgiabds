@@ -309,7 +309,7 @@ export default function Zoning() {
   }, [natParcel, pickedPlace]);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 min-w-0 max-w-full overflow-x-hidden">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="font-display font-extrabold text-mist-100" style={{ fontSize: 'var(--fs-h2)' }}>Bản đồ quy hoạch &amp; Thửa đất</h1>
@@ -335,8 +335,8 @@ export default function Zoning() {
         cadence="Rà soát & cập nhật lớp quy hoạch định kỳ hằng tháng"
       />
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_390px]">
-        <div className="panel p-2 overflow-hidden">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_390px] min-w-0 max-w-full">
+        <div className="panel p-2 overflow-hidden min-w-0 max-w-full">
           <MapPanel
             center={center}
             marker={marker}
@@ -369,9 +369,9 @@ export default function Zoning() {
                 {b.label}
               </button>
             ))}
-            <div className="flex items-center gap-1.5 ml-auto">
+            <div className="flex items-center gap-1.5 w-full sm:w-auto sm:ml-auto min-w-0">
               <input
-                className="field"
+                className="field flex-1 sm:flex-none min-w-0"
                 style={{ maxWidth: 200, fontSize: 'var(--fs-micro)' }}
                 placeholder="lat,lng để bay tới"
                 value={gotoText}
@@ -386,7 +386,7 @@ export default function Zoning() {
           {err && <div className="mt-2 text-clay-300 px-1" style={{ fontSize: 'var(--fs-micro)' }}>{err}</div>}
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-3 min-w-0 max-w-full">
           {/* THẺ THÔNG TIN ĐIỂM CLICK (Hình 2): Toạ độ WGS84 + VN-2000 + Địa chỉ + Loại đất / Thửa + Giá tham chiếu */}
           {(marker || parcelBusy || parcel) && (
             <div className="panel p-3.5 border border-gold-500/30 space-y-2.5">
@@ -584,9 +584,9 @@ export default function Zoning() {
 
             {allLayers.length > 0 && (
               <div className="space-y-1.5 mb-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 min-w-0">
                   <select
-                    className="field !py-1.5 !min-h-[36px]"
+                    className="field w-full min-w-0 max-w-full !py-1.5 !min-h-[36px]"
                     style={{ fontSize: 'var(--fs-micro)' }}
                     value={provFilter}
                     onChange={(e) => { setProvFilter(e.target.value); setVisibleCap(40); }}
@@ -598,7 +598,7 @@ export default function Zoning() {
                     ))}
                   </select>
                   <select
-                    className="field !py-1.5 !min-h-[36px]"
+                    className="field w-full min-w-0 max-w-full !py-1.5 !min-h-[36px]"
                     style={{ fontSize: 'var(--fs-micro)' }}
                     value={groupFilter}
                     onChange={(e) => { setGroupFilter(e.target.value as '' | ZoneGroup); setVisibleCap(40); }}
@@ -611,7 +611,7 @@ export default function Zoning() {
                   </select>
                 </div>
                 <input
-                  className="field !py-1.5 !min-h-[36px]"
+                  className="field w-full min-w-0 max-w-full !py-1.5 !min-h-[36px]"
                   style={{ fontSize: 'var(--fs-micro)' }}
                   placeholder="Tìm lớp (VD: Bình Thuận, Phan Thiết, Mũi Né, Xuân Lộc, phân khu…)"
                   value={layerQuery}
@@ -701,13 +701,13 @@ export default function Zoning() {
               <Plus className="w-4 h-4 text-gold-400" />
               <div className="label-xs">Thêm lớp quy hoạch riêng</div>
             </div>
-            <div className="space-y-2">
-              <input className="field" placeholder="Tên lớp (VD: QHSDD Phan Thiết 2025)" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-              <div className="grid grid-cols-2 gap-2">
-                <select className="field" value={form.group} onChange={(e) => setForm({ ...form, group: e.target.value as ZoneGroup })}>
+            <div className="space-y-2 min-w-0">
+              <input className="field w-full min-w-0" placeholder="Tên lớp (VD: QHSDD Phan Thiết 2025)" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 min-w-0">
+                <select className="field w-full min-w-0" value={form.group} onChange={(e) => setForm({ ...form, group: e.target.value as ZoneGroup })}>
                   {GROUP_ORDER.map((g) => <option key={g} value={g}>{GROUP_LABEL[g]}</option>)}
                 </select>
-                <select className="field" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as ZoneLayer['kind'] })}>
+                <select className="field w-full min-w-0" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as ZoneLayer['kind'] })}>
                   <option value="wms">WMS</option>
                   <option value="xyz">XYZ tile</option>
                   <option value="arcgis">ArcGIS MapServer</option>
@@ -715,15 +715,15 @@ export default function Zoning() {
                 </select>
               </div>
               <input
-                className="field"
+                className="field w-full min-w-0"
                 placeholder={form.kind === 'xyz' ? 'https://host/{z}/{x}/{y}.png' : 'https://host/geoserver/wms  hoặc  /data/qh.geojson'}
                 value={form.url}
                 onChange={(e) => setForm({ ...form, url: e.target.value })}
               />
               {form.kind === 'wms' && (
-                <input className="field" placeholder="tên layer trong WMS (VD: qh:qhsdd_2025)" value={form.wms_layers} onChange={(e) => setForm({ ...form, wms_layers: e.target.value })} />
+                <input className="field w-full min-w-0" placeholder="tên layer trong WMS (VD: qh:qhsdd_2025)" value={form.wms_layers} onChange={(e) => setForm({ ...form, wms_layers: e.target.value })} />
               )}
-              <input className="field" placeholder="Nguồn (VD: QĐ 123/QĐ-UBND tỉnh…)" value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} />
+              <input className="field w-full min-w-0" placeholder="Nguồn (VD: QĐ 123/QĐ-UBND tỉnh…)" value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} />
               <button onClick={addLayer} className="btn btn-gold w-full">Thêm lớp</button>
             </div>
           </div>
