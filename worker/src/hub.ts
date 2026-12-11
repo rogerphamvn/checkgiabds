@@ -9,6 +9,7 @@
  */
 
 import { canonicalProvince, provinceDbAliases } from './analytics';
+import { sanitizePublicSource, sanitizePublicUrl } from './antiscrape';
 
 export interface HubEnv {
   DB: D1Database;
@@ -433,9 +434,9 @@ export async function landPricesLookupApi(env: HubEnv, url: URL, isSuperAdmin = 
  * GET /api/market/recent — Danh sách tin rao gần nhất đã chuẩn hóa tách riêng Đất ở / Nông nghiệp / Nhà phố / Căn hộ
  * Dùng index `idx_listings_prov_group_price`, chống cào (tối đa 30 tin/lần gọi), Edge Cache 10 phút.
  */
-export async function recentListingsApi(env: HubEnv, url: URL): Promise<Response> {
+export async function recentListingsApi(env: HubEnv, url: URL, isSuperAdmin = false): Promise<Response> {
   const cache = (caches as unknown as { default?: Cache }).default;
-  const cacheKey = new Request(url.toString(), { method: 'GET' });
+  const cacheKey = new Request(url.toString() + (isSuperAdmin ? '&_sa=1' : ''), { method: 'GET' });
   if (cache) {
     const hit = await cache.match(cacheKey);
     if (hit) return hit;
@@ -447,7 +448,8 @@ export async function recentListingsApi(env: HubEnv, url: URL): Promise<Response
   const landGroup = (url.searchParams.get('land_group') || '').trim().toLowerCase();
   const landType = (url.searchParams.get('land_type') || '').trim().toUpperCase();
   const q = (url.searchParams.get('q') || '').trim();
-  const limit = Math.min(30, Math.max(6, parseInt(url.searchParams.get('limit') || '24', 10) || 24));
+  const maxLimit = isSuperAdmin ? 40 : 24;
+  const limit = Math.min(maxLimit, Math.max(6, parseInt(url.searchParams.get('limit') || '20', 10) || 20));
 
   const canonProv = canonicalProvince(rawProv || 'Thành phố Hồ Chí Minh');
   const aliases = provinceDbAliases(canonProv);
@@ -495,14 +497,24 @@ export async function recentListingsApi(env: HubEnv, url: URL): Promise<Response
     .bind(...params, limit)
     .all<Record<string, unknown>>();
 
+  const itemsOut = (res.results || []).map((row) =>
+    isSuperAdmin
+      ? row
+      : {
+          ...row,
+          source: sanitizePublicSource(String(row.source || '')),
+          url: sanitizePublicUrl(String(row.url || '')),
+        },
+  );
+
   const resp = new Response(
-    JSON.stringify({ ok: true, province: canonProv, land_group: landGroup || 'all', items: res.results || [] }),
+    JSON.stringify({ ok: true, province: canonProv, land_group: landGroup || 'all', items: itemsOut }),
     {
       status: 200,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': 'public, max-age=300, s-maxage=600',
-        'X-Robots-Tag': 'noindex, nofollow',
+        'Cache-Control': 'private, max-age=180',
+        'X-Robots-Tag': 'noindex, nofollow, noarchive',
       },
     },
   );

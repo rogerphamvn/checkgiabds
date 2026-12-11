@@ -119,12 +119,18 @@ export const ZONE_PALETTE = [
   '#5FC2B5', '#D6A6C1', '#C7B25E', '#6E8FB8', '#B8865B',
 ];
 
+import { authHeaders } from './session';
+
 const LS_KEY = 'dgd.zone.layers.v1';
 
 export async function loadRegistry(): Promise<LayerRegistry> {
   const url = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/data/layers.json`;
   try {
-    const r = await fetch(url, { cache: 'no-cache' });
+    const r = await fetch(url, {
+      cache: 'no-cache',
+      credentials: 'same-origin',
+      headers: authHeaders(),
+    });
     if (!r.ok) throw new Error(String(r.status));
     const j = (await r.json()) as LayerRegistry;
     return { version: j.version ?? 1, updated: j.updated, layers: j.layers ?? [], sources: j.sources ?? [] };

@@ -1,4 +1,5 @@
 import type { Listing } from './stats';
+import { authHeaders } from './session';
 
 export type Agg = {
   n: number;
@@ -50,7 +51,7 @@ const provCache = new Map<string, Promise<ProvData>>();
 export function loadProvince(slug: string): Promise<ProvData> {
   let p = provCache.get(slug);
   if (!p) {
-    p = fetch(`/data/v2/prov/${slug}.json`).then((r) => {
+    p = fetch(`/data/v2/prov/${slug}.json`, { credentials: 'same-origin', headers: authHeaders() }).then((r) => {
       if (!r.ok) throw new Error(`prov ${r.status}`);
       return r.json();
     });
@@ -127,7 +128,7 @@ export async function liveSearchMarket(params: {
   if (typeof params.lat === 'number' && isFinite(params.lat)) qs.set('lat', String(params.lat));
   if (typeof params.lng === 'number' && isFinite(params.lng)) qs.set('lng', String(params.lng));
   try {
-    const res = await fetch(`/api/live-search?${qs.toString()}`);
+    const res = await fetch(`/api/live-search?${qs.toString()}`, { credentials: 'same-origin', headers: authHeaders() });
     if (!res.ok) return { ok: false, source: '', scope: '', items: [], note: `HTTP ${res.status}` };
     const data = (await res.json()) as LiveSearchResult;
     return {
@@ -201,7 +202,7 @@ export type NationalParcelRes = {
 /** Tra cứu thông tin thửa / ô quy hoạch từ cổng GIS .gov.vn công khai + 32,8 triệu thửa toàn quốc */
 export async function fetchParcelInfo(lat: number, lng: number): Promise<ParcelInfo | null> {
   try {
-    const res = await fetch(`/api/parcel-info?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`);
+    const res = await fetch(`/api/parcel-info?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`, { credentials: 'same-origin', headers: authHeaders() });
     if (!res.ok) return null;
     return (await res.json()) as ParcelInfo;
   } catch {
@@ -214,7 +215,7 @@ export async function fetchNationalParcel(lat: number, lng: number, province?: s
   try {
     const qs = new URLSearchParams({ lat: String(lat), lng: String(lng) });
     if (province) qs.set('province', province);
-    const res = await fetch(`/api/parcel?${qs.toString()}`);
+    const res = await fetch(`/api/parcel?${qs.toString()}`, { credentials: 'same-origin', headers: authHeaders() });
     if (!res.ok) return null;
     return (await res.json()) as NationalParcelRes;
   } catch {
@@ -249,7 +250,7 @@ export async function fetchPriceTrend(province?: string, district?: string, land
   const qs = new URLSearchParams({ province, land_group: landGroup });
   if (district) qs.set('district', district);
   try {
-    const res = await fetch(`/api/price-trend?${qs.toString()}`);
+    const res = await fetch(`/api/price-trend?${qs.toString()}`, { credentials: 'same-origin', headers: authHeaders() });
     if (!res.ok) return null;
     return (await res.json()) as PriceTrend;
   } catch {

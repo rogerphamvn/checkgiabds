@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { authHeaders } from '../lib/session';
 import { BarChart3, ChevronRight, Loader2, ExternalLink, Info, ArrowUpDown, Search, Landmark, Globe } from 'lucide-react';
 import { Panel, Stat, SectionTitle, Empty, Bar, ErrorState, PanelSkeleton } from '../components/Panel';
 import PriceHistoryChart from '../components/PriceHistoryChart';
@@ -119,7 +120,7 @@ export default function Market() {
     setPf(null);
     setDistrict('');
     setWard('');
-    fetch(`/data/v2/prov/${prov}.json`)
+    fetch(`/data/v2/prov/${prov}.json`, { credentials: 'same-origin', headers: authHeaders() })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((d: ProvFile) => setPf(d))
       .catch(() => setErr('Không tải được dữ liệu tỉnh này.'))
@@ -206,7 +207,7 @@ export default function Market() {
     if (ward) qs.set('ward', ward);
     if (group) qs.set('land_group', group);
     if (landType) qs.set('land_type', landType);
-    fetch(`/api/market/recent?${qs.toString()}`)
+    fetch(`/api/market/recent?${qs.toString()}`, { credentials: 'same-origin', headers: authHeaders() })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { ok?: boolean; items?: ServerListingRow[] } | null) => {
         if (!alive) return;

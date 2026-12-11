@@ -57,6 +57,10 @@ export function clearSession(): void {
     localStorage.removeItem(KEY);
     sessionStorage.removeItem(KEY);
     sessionStorage.removeItem(LEGACY_KEY);
+    // Xoá luôn HttpOnly cookie phiên dgd_sid trên máy chủ
+    if (typeof fetch === 'function') {
+      fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+    }
   } catch {
     /* bỏ qua */
   }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { authHeaders } from '../lib/session';
 import {
   AlertTriangle,
   Bot,
@@ -155,7 +156,10 @@ export default function LandResearch() {
         });
         if (area.trim()) qs.set('q', area.trim());
         if (landType) qs.set('land_type', landType);
-        const r = await fetch(`/api/land-prices/lookup?${qs.toString()}`);
+        const r = await fetch(`/api/land-prices/lookup?${qs.toString()}`, {
+          credentials: 'same-origin',
+          headers: authHeaders(),
+        });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const d = (await r.json()) as LookupResp;
         setDbRes(d);

@@ -1,4 +1,5 @@
 // Client truy vấn API phân tích biến động giá & Heatmap toàn quốc (100% từ D1 thật)
+import { authHeaders } from './session';
 
 export type PriceHistoryPoint = {
   key: string;
@@ -184,7 +185,7 @@ export function fetchPriceHistory(params: {
   const key = qs.toString();
   let p = historyCache.get(key);
   if (!p) {
-    p = fetch(`/api/price-history?${key}`)
+    p = fetch(`/api/price-history?${key}`, { credentials: 'same-origin', headers: authHeaders() })
       .then((r) => (r.ok ? (r.json() as Promise<PriceHistoryData>) : null))
       .catch(() => null);
     historyCache.set(key, p);
@@ -210,7 +211,7 @@ export function fetchAreaDrilldown(params: {
   const key = qs.toString();
   let p = drilldownCache.get(key);
   if (!p) {
-    p = fetch(`/api/area-drilldown?${key}`)
+    p = fetch(`/api/area-drilldown?${key}`, { credentials: 'same-origin', headers: authHeaders() })
       .then((r) => (r.ok ? (r.json() as Promise<AreaDrilldownData>) : null))
       .catch(() => null);
     drilldownCache.set(key, p);

@@ -61,6 +61,15 @@ import {
   checkKillSwitchResponse,
   runCostGuardAudit,
 } from './costGuard';
+import {
+  checkAntiScrapeVelocity,
+  clearSessionCookie,
+  computeClientFingerprint,
+  extractAuthToken,
+  isStrictSameOrigin,
+  withAntiScrapeHeaders,
+  withSessionCookie,
+} from './antiscrape';
 
 export interface Env {
   DB: D1Database;
@@ -185,10 +194,12 @@ async function hmac(secret: string, data: string): Promise<string> {
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return b64u(await crypto.subtle.sign('HMAC', key, enc.encode(data)));
 }
-async function signToken(env: Env, u: { id: string; email: string; token_key: string }): Promise<string> {
+async function signToken(env: Env, u: { id: string; email: string; token_key: string }, req?: Request): Promise<string> {
   const head = b64u(enc.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));
+  const fp = req ? computeClientFingerprint(req) : undefined;
   const body = b64u(enc.encode(JSON.stringify({
     id: u.id, email: u.email, tk: u.token_key, type: 'auth', collectionId: 'users',
+    ...(fp ? { fp } : {}),
     exp: Math.floor(Date.now() / 1000) + TOKEN_TTL,
   })));
   return `${head}.${body}.${await hmac(env.AUTH_SECRET, `${head}.${body}`)}`;
@@ -207,17 +218,21 @@ type UserRow = {
 };
 
 async function authUser(req: Request, env: Env): Promise<UserRow | null> {
-  let t = req.headers.get('Authorization') || '';
-  if (t.toLowerCase().startsWith('bearer ')) t = t.slice(7);
+  const t = extractAuthToken(req);
   const parts = t.split('.');
   if (parts.length !== 3 || !env.AUTH_SECRET) return null;
   const sig = await hmac(env.AUTH_SECRET, `${parts[0]}.${parts[1]}`);
   if (!safeEq(sig, parts[2])) return null;
-  let p: { id?: string; tk?: string; exp?: number };
+  let p: { id?: string; tk?: string; fp?: string; exp?: number };
   try { p = JSON.parse(new TextDecoder().decode(unb64u(parts[1]))); } catch { return null; }
   if (!p.id || !p.exp || p.exp < Date.now() / 1000) return null;
   const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(p.id).first<UserRow>();
   if (!u || !p.tk || !safeEq(u.token_key, p.tk)) return null;
+  // Chống đánh cắp & chạy lại JWT/cookie từ Chrome sang curl/Python/VPS khác quốc gia (miễn cho Super Admin automation)
+  if (p.fp && !isAdmin(u, env)) {
+    const curFp = computeClientFingerprint(req);
+    if (curFp !== p.fp) return null;
+  }
   return u;
 }
 function isAdmin(u: UserRow | null, env: Env): boolean {
@@ -498,12 +513,14 @@ async function login(env: Env, req: Request): Promise<Response> {
   if (!identity || !password) return err(400, 'Failed to authenticate.');
   const u = await env.DB.prepare('SELECT * FROM users WHERE lower(email) = ?').bind(identity).first<UserRow>();
   if (!u || !(await verifyPassword(password, u.password_hash))) return err(400, 'Failed to authenticate.');
-  return json({ token: await signToken(env, u), record: userRecord(u, env) });
+  const tok = await signToken(env, u, req);
+  return withSessionCookie(json({ token: tok, record: userRecord(u, env) }), tok);
 }
 async function refresh(env: Env, req: Request): Promise<Response> {
   const u = await authUser(req, env);
   if (!u) return err(401, 'The request requires valid record authorization token.');
-  return json({ token: await signToken(env, u), record: userRecord(u, env) });
+  const tok = await signToken(env, u, req);
+  return withSessionCookie(json({ token: tok, record: userRecord(u, env) }), tok);
 }
 async function registerUser(env: Env, req: Request): Promise<Response> {
   const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
@@ -529,7 +546,8 @@ async function registerUser(env: Env, req: Request): Promise<Response> {
     'INSERT INTO users (id, email, password_hash, token_key, name, role, picture, auth_provider, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?)',
   ).bind(id, email, await hashPassword(password), tk, name || email.split('@')[0], 'user', '', 'password', ts, ts).run();
   const u: UserRow = { id, email, password_hash: '', token_key: tk, name: name || email.split('@')[0], role: 'user', picture: '', auth_provider: 'password', created: ts, updated: ts };
-  return json({ token: await signToken(env, u), record: userRecord(u, env) }, 201);
+  const tok = await signToken(env, u, req);
+  return withSessionCookie(json({ token: tok, record: userRecord(u, env) }, 201), tok);
 }
 async function googleAuth(env: Env, req: Request): Promise<Response> {
   const clientId = (env.GOOGLE_CLIENT_ID || '').trim();
@@ -565,7 +583,8 @@ async function googleAuth(env: Env, req: Request): Promise<Response> {
     ).bind(id, email, randPw, tk, name, role, picture, 'google', ts, ts).run();
     u = { id, email, password_hash: '', token_key: tk, name, role, picture, auth_provider: 'google', created: ts, updated: ts };
   }
-  return json({ token: await signToken(env, u), record: userRecord(u, env) });
+  const tok = await signToken(env, u, req);
+  return withSessionCookie(json({ token: tok, record: userRecord(u, env) }), tok);
 }
 async function changePassword(env: Env, req: Request, id: string): Promise<Response> {
   const u = await authUser(req, env);
@@ -1504,20 +1523,50 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (!success) return err(429, 'Giới hạn 15 lượt truy vấn dữ liệu/phút để bảo vệ hệ thống. Vui lòng chờ vài giây.');
   }
 
-  // ---- ANTI-SCRAPE SHIELD: Chặn tuyệt đối tool/script ngoài cào trực tiếp API dữ liệu (chỉ cho trình duyệt same-origin hoặc Super Admin)
+  // ---- ANTI-SCRAPE FORTRESS SHIELD v4.0 (7 lớp: Same-Origin + Login Gate + Cookie Fingerprint + Velocity/Sweep Auto-Ban) ----
+  if (path === '/api/auth/logout' && m === 'POST') {
+    const h = new Headers({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    h.append('Set-Cookie', clearSessionCookie());
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: h });
+  }
+
   const isProtectedDataApi =
     path === '/api/land-prices/lookup' ||
     path === '/api/land-prices/overview' ||
     path === '/api/search' ||
     path === '/api/market/recent' ||
     path === '/api/area-drilldown' ||
+    path === '/api/price-history' ||
+    path === '/api/price-trend' ||
     path === '/api/wards' ||
     path === '/api/parcel' ||
-    path === '/parcel';
-  if (isProtectedDataApi && m === 'GET' && !isSameOriginBrowser(req, url)) {
+    path === '/parcel' ||
+    path === '/api/parcel-info' ||
+    path === '/api/live-search' ||
+    path === '/api/tile-proxy';
+
+  const isLoginRequiredApi =
+    path === '/api/land-prices/lookup' ||
+    path === '/api/wards' ||
+    path === '/api/area-drilldown' ||
+    path === '/api/parcel' ||
+    path === '/parcel' ||
+    path === '/api/tile-proxy';
+
+  if (isProtectedDataApi && m === 'GET') {
     const uCheck = await authUser(req, env);
-    if (!isAdmin(uCheck, env)) {
-      return err(403, 'Truy cập dữ liệu trực tiếp từ bên ngoài bị từ chối. Vui lòng sử dụng giao diện chính thức.');
+    const adminOk = isAdmin(uCheck, env);
+    if (!adminOk) {
+      if (!isStrictSameOrigin(req, url, path === '/api/tile-proxy')) {
+        return err(403, 'Truy cập dữ liệu trực tiếp từ bên ngoài bị từ chối. Vui lòng sử dụng giao diện chính thức.');
+      }
+      if (isLoginRequiredApi && !uCheck) {
+        return err(401, 'Vui lòng đăng nhập tài khoản để truy cập dữ liệu quy hoạch & giá chi tiết.');
+      }
+      if (path !== '/api/tile-proxy') {
+        const velBlocked = await checkAntiScrapeVelocity(env, req, uCheck?.id || null, false, path, url);
+        if (velBlocked) return velBlocked;
+      }
     }
   }
 
@@ -1539,7 +1588,10 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     return landPricesLookupApi(env, url, isAdmin(u, env));
   }
   if (path === '/api/land-prices/overview' && m === 'GET') return landPricesOverviewApi(env, url, req);
-  if (path === '/api/market/recent' && m === 'GET') return recentListingsApi(env, url);
+  if (path === '/api/market/recent' && m === 'GET') {
+    const u = await authUser(req, env);
+    return recentListingsApi(env, url, isAdmin(u, env));
+  }
   if (path === '/api/news' && m === 'GET') return listNewsApi(env, url);
   if (path === '/api/changelog' && m === 'GET') return listChangelogApi(env);
   if (path === '/api/track' && m === 'POST') return trackEventApi(env, req);
@@ -1694,26 +1746,46 @@ export default {
         return err(500, 'Something went wrong while processing your request.');
       }
     }
-    // Bảo vệ các file JSON tỉnh (/data/v2/prov/*) khỏi việc tải/cào trực tiếp từ script ngoài
+    // Chặn dò /sitemap.xml để crawler không lấy được danh mục trang
+    if (url.pathname === '/sitemap.xml' || url.pathname === '/sitemap_index.xml') {
+      return new Response('Not Found', { status: 404, headers: { 'X-Robots-Tag': 'noindex, nofollow' } });
+    }
+    // KHOÁ CỨNG /data/layers.json (5.070 lớp quy hoạch & link tile) SAU ĐĂNG NHẬP — học từ QuyHoachViet, bịt lỗ hổng Guland!
+    if (url.pathname === '/data/layers.json') {
+      const botBlocked = checkBotShield(req, url.pathname);
+      if (botBlocked) return botBlocked;
+      const u = await authUser(req, env);
+      const adminOk = isAdmin(u, env);
+      if (!adminOk) {
+        if (!isStrictSameOrigin(req, url) || !u) {
+          return err(u ? 403 : 401, 'Danh mục lớp quy hoạch được bảo vệ sau đăng nhập.');
+        }
+        const velBlocked = await checkAntiScrapeVelocity(env, req, u.id, false, url.pathname, url);
+        if (velBlocked) return velBlocked;
+      }
+      const assetRes = await env.ASSETS.fetch(req);
+      return withAntiScrapeHeaders(assetRes, 'private, max-age=300');
+    }
+    // Bảo vệ các file JSON tỉnh (/data/v2/prov/*) khỏi việc tải/cào hàng loạt (cả script ngoài lẫn vòng lặp fetch trong Chrome!)
     if (url.pathname.startsWith('/data/v2/prov/')) {
       const botBlocked = checkBotShield(req, url.pathname);
       if (botBlocked) return botBlocked;
-      if (!isSameOriginBrowser(req, url)) {
-        const u = await authUser(req, env);
-        if (!isAdmin(u, env)) {
+      const u = await authUser(req, env);
+      const adminOk = isAdmin(u, env);
+      if (!adminOk) {
+        if (!isStrictSameOrigin(req, url)) {
           return err(403, 'Dữ liệu tỉnh được bảo vệ chống tải hàng loạt.');
         }
+        const velBlocked = await checkAntiScrapeVelocity(env, req, u?.id || null, false, url.pathname, url);
+        if (velBlocked) return velBlocked;
       }
       const clientIp = req.headers.get('CF-Connecting-IP') || 'unknown';
-      if (env.API_LIMITER) {
+      if (env.API_LIMITER && !adminOk) {
         const { success } = await env.API_LIMITER.limit({ key: `prov:${clientIp}` });
         if (!success) return err(429, 'Quá nhiều yêu cầu dữ liệu tỉnh trong 1 phút.');
       }
       const assetRes = await env.ASSETS.fetch(req);
-      const h = new Headers(assetRes.headers);
-      h.set('X-Robots-Tag', 'noindex, nofollow');
-      h.set('Cache-Control', 'private, max-age=300');
-      return new Response(assetRes.body, { status: assetRes.status, statusText: assetRes.statusText, headers: h });
+      return withAntiScrapeHeaders(assetRes, 'private, max-age=300');
     }
     return env.ASSETS.fetch(req);
   },

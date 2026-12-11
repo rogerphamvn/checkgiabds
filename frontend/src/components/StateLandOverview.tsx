@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { authHeaders } from '../lib/session';
 import {
   ArrowUpDown,
   Building2,
@@ -219,7 +220,7 @@ export default function StateLandOverview({
       province: selectedProvince || 'Thành phố Hồ Chí Minh',
       _v: '35',
     });
-    fetch(`/api/land-prices/overview?${qs.toString()}`)
+    fetch(`/api/land-prices/overview?${qs.toString()}`, { credentials: 'same-origin', headers: authHeaders() })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: OverviewResp | null) => {
         if (alive && d?.ok) setData(d);

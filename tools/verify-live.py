@@ -58,9 +58,19 @@ def main():
     ok("spa-root", "có #root") if ('<div id="root"' in idx or "<div id=root" in idx) else bad("spa-root", "không thấy #root trong HTML")
 
     for f in ["data/provinces_new.json", "data/provinces_old.json", "data/old_to_new.json",
-              "data/v2/index.json", "data/layers.json", "config/app-config.json"]:
+              "data/v2/index.json", "config/app-config.json", "robots.txt"]:
         c, _ = fetch(f"{app}/{f}")
         ok(f"static:{f}", "200") if c == 200 else bad(f"static:{f}", f"HTTP {c}")
+
+    # Anti-Scrape Fortress v4.0 checks: anonymous external requests MUST be blocked (401/403)!
+    for label, path in [
+        ("shield:layers-locked", "data/layers.json"),
+        ("shield:prov-locked", "data/v2/prov/ho-chi-minh.json"),
+        ("shield:lookup-locked", "api/land-prices/lookup?province=H%E1%BB%93%20Ch%C3%AD%20Minh"),
+        ("shield:tileproxy-locked", "api/tile-proxy?raw=https://example.com"),
+    ]:
+        c, _ = fetch(f"{app}/{path}")
+        ok(label, f"bị chặn ẩn danh (HTTP {c})") if c in (401, 403) else bad(label, f"LỖ HỔNG: trả HTTP {c} (phải 401/403)")
 
     _, j = fetch(f"{app}/data/v2/index.json")
     m = re.search(r'"n_posts"\s*:\s*(\d+)', j)
