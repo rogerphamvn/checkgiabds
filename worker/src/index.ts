@@ -39,13 +39,17 @@ import {
 import {
   adminGetQuotaConfigApi,
   adminUpdateQuotaConfigApi,
+  claimInviteRewardApi,
+  claimShareRewardApi,
   cleanupOldUsage,
   consumeQuotaApi,
   deleteMyDataApi,
   exportMyDataApi,
   getMyQuotaApi,
   joinWaitlistApi,
+  listFavoritesApi,
   saveConsentApi,
+  toggleFavoriteApi,
 } from './quota';
 import {
   lookupNationalParcel,
@@ -1610,6 +1614,22 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === '/api/quota/consume' && m === 'POST') {
     const u = await authUser(req, env);
     return consumeQuotaApi(env, req, u, isAdmin(u, env));
+  }
+  if (path === '/api/rewards/share' && m === 'POST') {
+    const u = await authUser(req, env);
+    return claimShareRewardApi(env, req, u);
+  }
+  if (path === '/api/rewards/claim-invite' && m === 'POST') {
+    const u = await authUser(req, env);
+    return claimInviteRewardApi(env, req, u);
+  }
+  if (path === '/api/favorites' && m === 'GET') {
+    const u = await authUser(req, env);
+    return listFavoritesApi(env, req, u);
+  }
+  if (path === '/api/favorites/toggle' && m === 'POST') {
+    const u = await authUser(req, env);
+    return toggleFavoriteApi(env, req, u);
   }
   if (path === '/api/waitlist' && m === 'POST') {
     const u = await authUser(req, env);

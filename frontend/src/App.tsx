@@ -1,9 +1,10 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Compass, Map, Database, Bot, Settings as Cog, LogOut, BarChart3, Layers, Building2, Landmark, ShieldCheck, Sparkles, LogIn, User, Newspaper, Activity, History, Zap, Lock, Sun, Moon } from 'lucide-react';
+import { Compass, Map, Database, Bot, Settings as Cog, LogOut, BarChart3, Layers, Building2, Landmark, ShieldCheck, Sparkles, LogIn, User, Newspaper, Activity, History, Zap, Lock, Sun, Moon, Gift, Heart, X } from 'lucide-react';
 import { DataProvider, useStore } from './lib/store';
 import { AdminProvider, useAdmin } from './lib/auth';
 import { QuotaProvider, useQuota } from './lib/quota';
+import { FavoritesProvider, useFavorites } from './lib/favorites';
 import { ThemeProvider, useTheme } from './lib/theme';
 import { AdminGate } from './components/AdminGate';
 import MemberGate from './components/MemberGate';
@@ -11,6 +12,7 @@ import { AuthModal } from './components/AuthModal';
 import SuperAdminLiveChat from './components/SuperAdminLiveChat';
 import ChangelogModal from './components/ChangelogModal';
 import SoftWallModal from './components/SoftWallModal';
+import GrowthRewardsModal from './components/GrowthRewardsModal';
 import LegalModal, { type LegalTab } from './components/LegalModal';
 import ConsentBanner from './components/ConsentBanner';
 import LandingShowcase from './components/LandingShowcase';
@@ -79,7 +81,8 @@ function BrandMark({ size = 36 }: { size?: number }) {
 
 function Shell() {
   const { user, isSuperAdmin, ready, openAuthModal, logout } = useAdmin();
-  const { quota } = useQuota();
+  const { quota, openRewards, rewardToast, clearRewardToast } = useQuota();
+  const { items: favItems } = useFavorites();
   const { isLight, toggleTheme } = useTheme();
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [legalOpen, setLegalOpen] = useState(false);
@@ -388,7 +391,7 @@ function Shell() {
             {quota && quota.enforced && quota.plan !== 'super_admin' && quota.features?.valuation && quota.features.valuation.limit >= 0 && (
               <button
                 type="button"
-                onClick={() => (!user ? openAuthModal('login') : undefined)}
+                onClick={openRewards}
                 className={`chip !px-2 sm:!px-2.5 ${
                   quota.features.valuation.remaining === 0
                     ? 'chip-clay'
@@ -396,7 +399,7 @@ function Shell() {
                       ? 'chip-gold'
                       : ''
                 }`}
-                title="Số lượt tra cứu định giá miễn phí còn lại hôm nay (làm mới 00:00 giờ VN)"
+                title="Bấm để xem lượt & nhận thêm +10 lượt miễn phí khi Share hoặc Mời bạn"
               >
                 <Zap className="w-3 h-3 text-gold-400 shrink-0" aria-hidden />
                 <span className="num">
@@ -406,6 +409,21 @@ function Shell() {
                 </span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={openRewards}
+              className="chip chip-jade !px-2 sm:!px-2.5"
+              title="Chia sẻ Social hoặc Mời bạn bè để nhận ngay +10 lượt tra cứu & xem khu vực yêu thích"
+            >
+              <Gift className="w-3.5 h-3.5 shrink-0" aria-hidden />
+              <span className="hidden md:inline">+10 lượt</span>
+              {favItems.length > 0 && (
+                <span className="inline-flex items-center gap-0.5 text-rose-500 font-bold ml-0.5">
+                  <Heart className="w-3 h-3 fill-rose-500" />
+                  <span className="num">{favItems.length}</span>
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={toggleTheme}
@@ -551,9 +569,24 @@ function Shell() {
       <AuthModal onOpenLegal={openLegal} />
       <ChangelogModal open={changelogOpen} onClose={() => setChangelogOpen(false)} />
       <SoftWallModal />
+      <GrowthRewardsModal />
       <LegalModal open={legalOpen} initialTab={legalTab} onClose={() => setLegalOpen(false)} />
       <ConsentBanner onOpenPrivacy={() => openLegal('privacy')} />
       <SuperAdminLiveChat />
+
+      {rewardToast && (
+        <div
+          className="fixed top-16 right-3 left-3 sm:left-auto sm:right-5 sm:max-w-sm z-[1300] rounded-2xl px-4 py-3 border border-jade-400/45 shadow-2xl flex items-start gap-2.5 backdrop-blur-xl"
+          style={{ background: 'var(--surface-raised)' }}
+          role="status"
+        >
+          <Gift className="w-4 h-4 text-jade-400 shrink-0 mt-0.5" />
+          <div className="text-xs font-medium text-mist-100 leading-snug flex-1">{rewardToast}</div>
+          <button type="button" onClick={clearRewardToast} className="text-mist-400 hover:text-mist-100 p-0.5" aria-label="Đóng thông báo">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -563,9 +596,11 @@ export default function App() {
     <ThemeProvider>
       <AdminProvider>
         <QuotaProvider>
-          <DataProvider>
-            <Shell />
-          </DataProvider>
+          <FavoritesProvider>
+            <DataProvider>
+              <Shell />
+            </DataProvider>
+          </FavoritesProvider>
         </QuotaProvider>
       </AdminProvider>
     </ThemeProvider>

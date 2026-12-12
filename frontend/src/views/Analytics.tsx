@@ -3,15 +3,19 @@ import {
   Activity,
   Compass,
   Eye,
+  Gift,
   Globe,
+  Heart,
   Loader2,
   Monitor,
   RefreshCw,
   Search,
+  Share2,
   Smartphone,
   Users,
 } from 'lucide-react';
 import { Bar, Empty, Panel, SectionTitle, Stat } from '../components/Panel';
+import { fmtTrM2 } from '../lib/analytics';
 import AdminQuotaPanel from '../components/AdminQuotaPanel';
 import AdminCostGuardPanel from '../components/AdminCostGuardPanel';
 import { getSession } from '../lib/session';
@@ -38,6 +42,21 @@ type AnalyticsResp = {
   top_tabs: { tab: string; label: string; views: number; visitors: number; share_pct: number }[];
   top_actions: { event_type: string; label: string; count: number }[];
   top_targets: { target: string; event_type: string; count: number }[];
+  top_favorites?: {
+    target_key: string;
+    target_type: string;
+    label: string;
+    province: string;
+    price_m2: number;
+    hearts: number;
+    latest: string;
+  }[];
+  growth_summary?: {
+    share_claims: number;
+    invite_claims: number;
+    total_favorites: number;
+    favorite_users: number;
+  };
   referrers: { source: string; count: number; share_pct: number }[];
   devices: { desktop: number; mobile: number; tablet: number };
   cities: { city: string; count: number }[];
@@ -341,6 +360,94 @@ export default function Analytics() {
           )}
         </Panel>
       </div>
+
+      {/* Khu vực khách thả tim yêu thích nhiều nhất (❤️) & Hiệu quả Viral Share / Mời bạn (+10 lượt) */}
+      <Panel>
+        <SectionTitle
+          kicker="Đo lường nhu cầu thật & Tăng trưởng Viral"
+          title="Khu vực khách thả tim nhiều nhất (❤️) & Share / Mời bạn"
+          right={<Heart className="w-4 h-4 text-rose-500 fill-rose-500" />}
+        />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 mb-4">
+          <div className="panel-flat p-3">
+            <div className="label-xs inline-flex items-center gap-1"><Share2 className="w-3 h-3 text-gold-400" /> Lượt Share (+10)</div>
+            <div className="num font-display font-extrabold text-gold-400 text-xl mt-0.5">
+              {(data?.growth_summary?.share_claims ?? 0).toLocaleString('vi-VN')}
+            </div>
+            <div className="text-[11px] text-mist-400">+{((data?.growth_summary?.share_claims ?? 0) * 10).toLocaleString('vi-VN')} lượt thưởng</div>
+          </div>
+          <div className="panel-flat p-3">
+            <div className="label-xs inline-flex items-center gap-1"><Gift className="w-3 h-3 text-jade-400" /> Mời bạn thành công</div>
+            <div className="num font-display font-extrabold text-jade-400 text-xl mt-0.5">
+              {(data?.growth_summary?.invite_claims ?? 0).toLocaleString('vi-VN')}
+            </div>
+            <div className="text-[11px] text-mist-400">bạn mới qua link ?ref=</div>
+          </div>
+          <div className="panel-flat p-3">
+            <div className="label-xs inline-flex items-center gap-1"><Heart className="w-3 h-3 text-rose-500 fill-rose-500" /> Tổng lượt thả tim</div>
+            <div className="num font-display font-extrabold text-rose-500 text-xl mt-0.5">
+              {(data?.growth_summary?.total_favorites ?? 0).toLocaleString('vi-VN')}
+            </div>
+            <div className="text-[11px] text-mist-400">{data?.growth_summary?.favorite_users ?? 0} khách đang lưu</div>
+          </div>
+          <div className="panel-flat p-3">
+            <div className="label-xs">Khu vực hot nhất</div>
+            <div className="font-display font-bold text-mist-50 text-sm mt-1 truncate">
+              {data?.top_favorites?.[0]?.label || 'Chưa có dữ liệu'}
+            </div>
+            <div className="text-[11px] text-mist-400">
+              {data?.top_favorites?.[0] ? `${data.top_favorites[0].hearts} lượt tim ❤️` : 'Đợi khách bấm tim'}
+            </div>
+          </div>
+        </div>
+
+        {!data?.top_favorites?.length ? (
+          <Empty
+            title="Chưa có khu vực nào được khách thả tim"
+            hint="Khi khách bấm biểu tượng ❤️ ở góc thẻ giá / Tỉnh / Quận / Phường / Đường, bảng xếp hạng khu vực khách quan tâm nhất sẽ tự hiện tại đây."
+          />
+        ) : (
+          <div className="scroller">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th className="w-8">#</th>
+                  <th>Khu vực / Mức giá khách quan tâm</th>
+                  <th>Phân cấp</th>
+                  <th className="text-right">Giá tham chiếu</th>
+                  <th className="text-right">Số tim ❤️</th>
+                  <th className="text-right hidden sm:table-cell">Gần nhất</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.top_favorites.map((fav, idx) => (
+                  <tr key={fav.target_key}>
+                    <td className="num text-mist-400 font-semibold">{idx + 1}</td>
+                    <td>
+                      <div className="font-semibold text-mist-100 text-xs sm:text-sm">{fav.label}</div>
+                      {fav.province && <div className="text-[11px] text-mist-500">{fav.province}</div>}
+                    </td>
+                    <td>
+                      <span className="chip !py-0 !px-1.5 text-[10.5px]">{fav.target_type}</span>
+                    </td>
+                    <td className="text-right num text-gold-400 font-semibold whitespace-nowrap">
+                      {fav.price_m2 ? fmtTrM2(fav.price_m2) : '—'}
+                    </td>
+                    <td className="text-right whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/35 text-rose-500 num text-xs font-bold">
+                        <Heart className="w-3 h-3 fill-rose-500" /> {fav.hearts}
+                      </span>
+                    </td>
+                    <td className="text-right num text-mist-400 text-[11px] hidden sm:table-cell whitespace-nowrap">
+                      {(fav.latest || '').slice(0, 16)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
 
       {/* Nguồn truy cập + Thiết bị + Thành phố */}
       <div className="grid gap-4 md:grid-cols-3">

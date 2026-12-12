@@ -8,6 +8,7 @@ import {
   type HeatmapProvince,
   type MarketHeatmapData,
 } from '../lib/analytics';
+import FavoriteHeartButton from './FavoriteHeartButton';
 
 type Props = {
   data: MarketHeatmapData | null;
@@ -426,11 +427,13 @@ export default function MarketHeatmap({
               const tone = heatTone(prov.delta_pct);
               const isSelected = selectedProvince === prov.name;
               return (
-                <button
+                <div
                   key={`m-${prov.slug}`}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => onSelect(prov.name)}
-                  className={`rounded-xl p-3 text-left flex flex-col justify-between gap-1.5 min-h-[92px] active:scale-[0.98] transition-[transform,border-color] duration-150 ${
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(prov.name); } }}
+                  className={`cursor-pointer rounded-xl p-3 text-left flex flex-col justify-between gap-1.5 min-h-[92px] active:scale-[0.98] transition-[transform,border-color] duration-150 ${
                     isSelected ? 'ring-2 ring-gold-400' : ''
                   }`}
                   style={{
@@ -442,9 +445,19 @@ export default function MarketHeatmap({
                     <span className="font-display font-bold text-mist-50 text-xs leading-tight truncate">
                       {prov.short_name}
                     </span>
-                    <span className="num font-bold text-[11px] shrink-0" style={{ color: tone.badge }}>
-                      {prov.delta_pct !== null ? fmtDeltaPct(prov.delta_pct) : '—'}
-                    </span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span className="num font-bold text-[11px]" style={{ color: tone.badge }}>
+                        {prov.delta_pct !== null ? fmtDeltaPct(prov.delta_pct) : '—'}
+                      </span>
+                      <FavoriteHeartButton
+                        size="xs"
+                        targetKey={`province:${prov.slug}`}
+                        targetType="province"
+                        label={prov.short_name}
+                        province={prov.short_name}
+                        priceM2={prov.median}
+                      />
+                    </div>
                   </div>
                   <div className="num font-extrabold text-gold-300 text-sm">
                     {fmtTrM2(prov.median)}
@@ -465,7 +478,7 @@ export default function MarketHeatmap({
                     <span>{prov.n_total.toLocaleString('vi-VN')} tin</span>
                     <span>{prov.districts.length} quận ›</span>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>

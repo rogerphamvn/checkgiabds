@@ -8,6 +8,7 @@ import MarketHeatmap from './MarketHeatmap';
 import ProvinceTrendTable from './ProvinceTrendTable';
 import PriceHistoryChart from './PriceHistoryChart';
 import AreaDrilldownExplorer from './AreaDrilldownExplorer';
+import FavoriteHeartButton from './FavoriteHeartButton';
 
 type Props = {
   /** Tỉnh mặc định khi mở (để trống = chỉ mở khung drilldown khi người dùng bấm vào 1 tỉnh) */
@@ -103,7 +104,15 @@ export default function MarketPulseDashboard({ defaultProvince = '', onExplorePr
                   )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <FavoriteHeartButton
+                    targetKey={`area:${activeProv.slug}|${selectedDistrict}|${selectedWard}|${selectedRoad}`.toLowerCase()}
+                    targetType={selectedRoad ? 'road' : selectedWard ? 'ward' : selectedDistrict ? 'district' : 'province'}
+                    label={[selectedRoad, selectedWard, selectedDistrict, activeProv.short_name].filter(Boolean).join(' · ')}
+                    province={activeProv.short_name}
+                    priceM2={activeProv.median}
+                    showText
+                  />
                   {onExploreProvince && (
                     <button
                       type="button"

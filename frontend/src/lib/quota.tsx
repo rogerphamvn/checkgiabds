@@ -16,12 +16,21 @@ export type FeatureQuota = {
   remaining: number; // -1 = unlimited
 };
 
+export type BonusInfo = {
+  total_today: number;
+  shared_today: boolean;
+  invite_count: number;
+  invite_bonus: number;
+  referral_code: string;
+};
+
 export type QuotaState = {
   enforced: boolean;
   waitlist_enabled: boolean;
   plan: 'guest' | 'free' | 'pro' | 'super_admin';
   date_vn: string;
   reset_at_vn: string;
+  bonus?: BonusInfo;
   features: Record<string, FeatureQuota>;
 };
 
@@ -41,6 +50,12 @@ type QuotaCtx = {
   wall: SoftWallPayload | null;
   closeWall: () => void;
   openWall: (payload: SoftWallPayload) => void;
+  rewardsOpen: boolean;
+  openRewards: () => void;
+  closeRewards: () => void;
+  rewardToast: string;
+  clearRewardToast: () => void;
+  claimShare: (channel: string) => Promise<{ ok: boolean; added: number; message?: string }>;
   refreshQuota: () => Promise<void>;
   /** Kiểm tra & tiêu thụ 1 lượt; trả về true nếu được phép, false nếu đụng trần (tự bật Soft Wall) */
   consume: (feature: QuotaFeature, dedupKey?: string) => Promise<boolean>;
@@ -52,6 +67,12 @@ const Ctx = createContext<QuotaCtx>({
   wall: null,
   closeWall: () => {},
   openWall: () => {},
+  rewardsOpen: false,
+  openRewards: () => {},
+  closeRewards: () => {},
+  rewardToast: '',
+  clearRewardToast: () => {},
+  claimShare: async () => ({ ok: false, added: 0 }),
   refreshQuota: async () => {},
   consume: async () => true,
 });
@@ -61,12 +82,28 @@ export function QuotaProvider({ children }: { children: ReactNode }) {
   const [quota, setQuota] = useState<QuotaState | null>(null);
   const [loading, setLoading] = useState(false);
   const [wall, setWall] = useState<SoftWallPayload | null>(null);
+  const [rewardsOpen, setRewardsOpen] = useState(false);
+  const [rewardToast, setRewardToast] = useState('');
+
+  // Bắt tham số ?ref=<code> khi người dùng mở link mời từ bạn bè
+  useEffect(() => {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const ref = (sp.get('ref') || '').trim();
+      if (ref && /^[uc]_[a-zA-Z0-9_-]{3,48}$/.test(ref)) {
+        localStorage.setItem('dgd_pending_ref', ref);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   const refreshQuota = useCallback(async () => {
     setLoading(true);
     try {
       const token = getSession()?.token;
       const r = await fetch('/api/me/quota', {
+        credentials: 'same-origin',
         headers: token ? { Authorization: token } : {},
       });
       if (r.ok) {
@@ -84,6 +121,64 @@ export function QuotaProvider({ children }: { children: ReactNode }) {
     if (!ready) return;
     refreshQuota();
   }, [ready, user?.id, refreshQuota]);
+
+  // Tự động cộng +10 lượt cho cả người mời & người được mời ngay khi đăng nhập qua ?ref=
+  useEffect(() => {
+    if (!ready || !user?.id) return;
+    let pending = '';
+    try {
+      pending = localStorage.getItem('dgd_pending_ref') || '';
+    } catch {
+      return;
+    }
+    if (!pending) return;
+    const token = getSession()?.token;
+    if (!token) return;
+    fetch('/api/rewards/claim-invite', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Authorization: token },
+      body: JSON.stringify({ ref_code: pending }),
+    })
+      .then((r) => r.json())
+      .then((d: { ok?: boolean; added?: number; message?: string }) => {
+        try {
+          localStorage.removeItem('dgd_pending_ref');
+        } catch { /* ignore */ }
+        if (d.ok && (d.added || 0) > 0) {
+          setRewardToast(d.message || '🎉 Bạn vừa nhận +10 lượt tra cứu thưởng từ lời mời bạn bè!');
+          refreshQuota();
+        }
+      })
+      .catch(() => {});
+  }, [ready, user?.id, refreshQuota]);
+
+  const claimShare = useCallback(
+    async (channel: string) => {
+      try {
+        const token = getSession()?.token;
+        const r = await fetch('/api/rewards/share', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: token } : {}),
+          },
+          body: JSON.stringify({ channel }),
+        });
+        const d = (await r.json().catch(() => ({}))) as { ok?: boolean; added?: number; message?: string };
+        await refreshQuota();
+        if (d.ok && (d.added || 0) > 0) {
+          setWall(null);
+          setRewardToast(d.message || '🎉 Đã cộng ngay +10 lượt tra cứu từ chia sẻ!');
+        }
+        return { ok: Boolean(d.ok), added: Number(d.added || 0), message: d.message };
+      } catch {
+        return { ok: false, added: 0, message: 'Không thể kết nối máy chủ, thử lại sau.' };
+      }
+    },
+    [refreshQuota],
+  );
 
   const consume = useCallback(
     async (feature: QuotaFeature, dedupKey?: string): Promise<boolean> => {
@@ -159,6 +254,12 @@ export function QuotaProvider({ children }: { children: ReactNode }) {
         wall,
         closeWall: () => setWall(null),
         openWall: setWall,
+        rewardsOpen,
+        openRewards: () => setRewardsOpen(true),
+        closeRewards: () => setRewardsOpen(false),
+        rewardToast,
+        clearRewardToast: () => setRewardToast(''),
+        claimShare,
         refreshQuota,
         consume,
       }}

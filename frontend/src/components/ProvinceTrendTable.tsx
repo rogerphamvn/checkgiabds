@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowDownRight, ArrowUpDown, ArrowUpRight, ChevronRight, Minus, Search } from 'lucide-react';
 import { fmtDeltaPct, fmtTrM2, type HeatmapProvince } from '../lib/analytics';
+import FavoriteHeartButton from './FavoriteHeartButton';
 
 type Props = {
   provinces: HeatmapProvince[];
@@ -136,11 +137,13 @@ export default function ProvinceTrendTable({ provinces, loading, selectedProvinc
           {visible.map((p, idx) => {
             const active = selectedProvince === p.name;
             return (
-              <button
+              <div
                 key={`mp-${p.slug}`}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={() => onSelect(p.name)}
-                className={`w-full text-left panel-flat p-3 space-y-2 active:scale-[0.99] transition-[background-color,border-color,transform] duration-150 ${
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(p.name); } }}
+                className={`cursor-pointer w-full text-left panel-flat p-3 space-y-2 active:scale-[0.99] transition-[background-color,border-color,transform] duration-150 ${
                   active ? '!border-gold-400/60 !bg-gold-500/[0.11]' : ''
                 }`}
               >
@@ -156,7 +159,7 @@ export default function ProvinceTrendTable({ provinces, loading, selectedProvinc
                       </div>
                     </div>
                   </div>
-                  <div className="shrink-0">
+                  <div className="shrink-0 flex items-center gap-1.5">
                     {p.delta_pct === null ? (
                       <span className="text-mist-500 text-[11px]">ít mẫu</span>
                     ) : p.delta_pct >= 0.5 ? (
@@ -170,6 +173,14 @@ export default function ProvinceTrendTable({ provinces, loading, selectedProvinc
                     ) : (
                       <span className="chip !py-0.5 !px-2 num text-xs">{fmtDeltaPct(p.delta_pct)}</span>
                     )}
+                    <FavoriteHeartButton
+                      size="xs"
+                      targetKey={`province:${p.slug}`}
+                      targetType="province"
+                      label={p.short_name}
+                      province={p.short_name}
+                      priceM2={p.median}
+                    />
                   </div>
                 </div>
                 <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06]">
@@ -184,7 +195,7 @@ export default function ProvinceTrendTable({ provinces, loading, selectedProvinc
                     <ChevronRight className={`w-4 h-4 ${active ? 'text-gold-400' : 'text-mist-500'}`} />
                   </div>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
@@ -219,6 +230,14 @@ export default function ProvinceTrendTable({ provinces, loading, selectedProvinc
                     <td className="num text-mist-400 font-semibold">{idx + 1}</td>
                     <td>
                       <div className="flex items-center gap-2">
+                        <FavoriteHeartButton
+                          size="xs"
+                          targetKey={`province:${p.slug}`}
+                          targetType="province"
+                          label={p.short_name}
+                          province={p.short_name}
+                          priceM2={p.median}
+                        />
                         <span className={`font-semibold ${active ? 'text-gold-300' : 'text-mist-50'}`}>
                           {p.short_name}
                         </span>

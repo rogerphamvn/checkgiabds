@@ -7,6 +7,7 @@ import { Panel, Stat, SectionTitle, Empty, Bar, Banner } from '../components/Pan
 import AiAnalysis from '../components/AiAnalysis';
 import PriceHistoryChart from '../components/PriceHistoryChart';
 import MarketPulseDashboard from '../components/MarketPulseDashboard';
+import FavoriteHeartButton from '../components/FavoriteHeartButton';
 import { useStore } from '../lib/store';
 import { useAdmin } from '../lib/auth';
 import { useQuota } from '../lib/quota';
@@ -98,7 +99,7 @@ function matchLandPrice(
 export default function Lookup() {
   const { listings, landPrices, newProvinceOfOld } = useStore();
   const { user, isSuperAdmin, openAuthModal } = useAdmin();
-  const { consume } = useQuota();
+  const { consume, claimShare } = useQuota();
   const [input, setInput] = useState('');
   const [lon0, setLon0] = useState(105);
   const [point, setPoint] = useState<LatLng | null>(null);
@@ -960,30 +961,45 @@ export default function Lookup() {
             )}
           </div>
 
-          {/* Thanh chia sẻ nhanh báo cáo định giá (Zalo / Facebook / Copy link sâu) */}
-          {point && (
-            <div className="panel-flat p-2.5 flex flex-wrap items-center justify-between gap-2" style={{ fontSize: 'var(--fs-micro)' }}>
-              <span className="text-mist-400">
-                Chia sẻ báo cáo tham chiếu vị trí này qua Zalo / Facebook:
-              </span>
-              <button
-                type="button"
-                className="chip chip-gold"
-                onClick={() => {
-                  const shareUrl = `https://checkgiabds.online/?lat=${point.lat.toFixed(6)}&lng=${point.lng.toFixed(6)}`;
-                  const locName = [place?.road, resolved?.ward || place?.suburb, resolved?.districtOld || place?.district, resolved?.provinceNew || place?.state].filter(Boolean).join(', ') || `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`;
-                  const mktStr = market ? `${formatPerM2(market.median)} (P25–P75: ${formatPerM2(market.p25)} – ${formatPerM2(market.p75)}, ${market.count} tin)` : 'Đang cập nhật';
-                  const stStr = bestPrice ? `${formatPerM2(bestPrice.price_per_m2)} (${bestPrice.land_type})` : 'Chưa khớp đoạn đường';
-                  const txt = `📍 Định giá tham chiếu: ${locName}\n• Trung vị thị trường: ${mktStr}\n• Bảng giá đất công bố: ${stStr}\n🔗 Xem bản đồ quy hoạch & chi tiết tại Định Giá Đất: ${shareUrl}`;
-                  navigator.clipboard?.writeText(txt).catch(() => {});
-                  setShareCopied(true);
-                  setTimeout(() => setShareCopied(false), 2200);
-                }}
-              >
-                {shareCopied ? '✓ Đã copy báo cáo + link chia sẻ!' : '📋 Copy tóm tắt định giá + Link'}
-              </button>
-            </div>
-          )}
+          {/* Thanh yêu thích ❤️ + chia sẻ nhanh báo cáo định giá (+10 lượt) */}
+          {point && (() => {
+            const locName = [place?.road, resolved?.ward || place?.suburb, resolved?.districtOld || place?.district, resolved?.provinceNew || place?.state].filter(Boolean).join(', ') || `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`;
+            const provLabel = resolved?.provinceNew || place?.state || '';
+            const favKey = `point:${(resolved?.provinceNew || place?.state || '').toLowerCase()}|${(resolved?.ward || place?.suburb || place?.road || `${point.lat.toFixed(4)},${point.lng.toFixed(4)}`).toLowerCase()}`;
+            return (
+              <div className="panel-flat p-2.5 flex flex-wrap items-center justify-between gap-2" style={{ fontSize: 'var(--fs-micro)' }}>
+                <span className="text-mist-400">
+                  Lưu khu vực này hoặc chia sẻ Zalo / Facebook để nhận <b className="text-jade-400">+10 lượt</b>:
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <FavoriteHeartButton
+                    targetKey={favKey}
+                    targetType="point"
+                    label={locName}
+                    province={provLabel}
+                    priceM2={market?.median || bestPrice?.price_per_m2 || 0}
+                    showText
+                  />
+                  <button
+                    type="button"
+                    className="chip chip-gold"
+                    onClick={() => {
+                      const shareUrl = `https://checkgiabds.online/?lat=${point.lat.toFixed(6)}&lng=${point.lng.toFixed(6)}`;
+                      const mktStr = market ? `${formatPerM2(market.median)} (P25–P75: ${formatPerM2(market.p25)} – ${formatPerM2(market.p75)}, ${market.count} tin)` : 'Đang cập nhật';
+                      const stStr = bestPrice ? `${formatPerM2(bestPrice.price_per_m2)} (${bestPrice.land_type})` : 'Chưa khớp đoạn đường';
+                      const txt = `📍 Định giá tham chiếu: ${locName}\n• Trung vị thị trường: ${mktStr}\n• Bảng giá đất công bố: ${stStr}\n🔗 Xem chi tiết tại Định Giá Đất: ${shareUrl}`;
+                      navigator.clipboard?.writeText(txt).catch(() => {});
+                      setShareCopied(true);
+                      setTimeout(() => setShareCopied(false), 2200);
+                      claimShare('lookup_share').catch(() => {});
+                    }}
+                  >
+                    {shareCopied ? '✓ Đã copy + cộng lượt!' : '📋 Copy báo cáo & Share (+10)'}
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
 

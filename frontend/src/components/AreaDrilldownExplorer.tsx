@@ -21,6 +21,7 @@ import {
   type AreaDrilldownData,
   type DrillItem,
 } from '../lib/analytics';
+import FavoriteHeartButton from './FavoriteHeartButton';
 
 type LevelTab = 'districts' | 'wards' | 'roads';
 type SortKey = 'n' | 'median' | 'delta_desc' | 'delta_asc';
@@ -388,11 +389,13 @@ export default function AreaDrilldownExplorer({
               (activeTab === 'wards' && ward === item.name) ||
               (activeTab === 'roads' && road === item.name);
             return (
-              <button
+              <div
                 key={`md-${activeTab}-${item.parent}-${item.name}`}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={() => handleRowClick(item)}
-                className={`w-full text-left rounded-xl p-3 bg-black/25 border space-y-1.5 active:scale-[0.99] transition-[background-color,border-color,transform] duration-150 ${
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleRowClick(item); } }}
+                className={`cursor-pointer w-full text-left rounded-xl p-3 bg-black/25 border space-y-1.5 active:scale-[0.99] transition-[background-color,border-color,transform] duration-150 ${
                   isSelected ? 'border-gold-400/60 bg-gold-500/[0.12]' : 'border-white/[0.08]'
                 }`}
               >
@@ -406,7 +409,7 @@ export default function AreaDrilldownExplorer({
                     </div>
                     {item.parent && <div className="text-mist-500 text-[11px] truncate">{item.parent}</div>}
                   </div>
-                  <div className="shrink-0">
+                  <div className="shrink-0 flex items-center gap-1.5">
                     {item.delta_pct === null ? (
                       <span className="text-mist-500 text-[10.5px]">ít mẫu</span>
                     ) : item.delta_pct >= 0.5 ? (
@@ -420,6 +423,14 @@ export default function AreaDrilldownExplorer({
                     ) : (
                       <span className="chip !py-0.5 !px-1.5 num text-[11px]">{fmtDeltaPct(item.delta_pct)}</span>
                     )}
+                    <FavoriteHeartButton
+                      size="xs"
+                      targetKey={`${activeTab}:${shortProvince}|${item.parent}|${item.name}`.toLowerCase()}
+                      targetType={activeTab === 'districts' ? 'district' : activeTab === 'wards' ? 'ward' : 'road'}
+                      label={`${item.name}${item.parent ? ` (${item.parent})` : ''}`}
+                      province={shortProvince}
+                      priceM2={item.median}
+                    />
                   </div>
                 </div>
                 <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06]">
@@ -439,7 +450,7 @@ export default function AreaDrilldownExplorer({
                     <ChevronRight className={`w-4 h-4 ${isSelected ? 'text-gold-400' : 'text-mist-500'}`} />
                   </div>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
@@ -528,12 +539,22 @@ export default function AreaDrilldownExplorer({
                     <td className="text-right num text-mist-200 whitespace-nowrap">
                       {item.n_total.toLocaleString('vi-VN')}
                     </td>
-                    <td className="text-right">
-                      <ChevronRight
-                        className={`w-4 h-4 inline transition-transform ${
-                          isSelected ? 'text-gold-400 translate-x-0.5' : 'text-mist-500'
-                        }`}
-                      />
+                    <td className="text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
+                        <FavoriteHeartButton
+                          size="xs"
+                          targetKey={`${activeTab}:${shortProvince}|${item.parent}|${item.name}`.toLowerCase()}
+                          targetType={activeTab === 'districts' ? 'district' : activeTab === 'wards' ? 'ward' : 'road'}
+                          label={`${item.name}${item.parent ? ` (${item.parent})` : ''}`}
+                          province={shortProvince}
+                          priceM2={item.median}
+                        />
+                        <ChevronRight
+                          className={`w-4 h-4 inline transition-transform ${
+                            isSelected ? 'text-gold-400 translate-x-0.5' : 'text-mist-500'
+                          }`}
+                        />
+                      </div>
                     </td>
                   </tr>
                 );

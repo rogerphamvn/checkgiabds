@@ -63,6 +63,9 @@ const ALLOWED_EVENTS = new Set([
   'auth_login',
   'auth_signup',
   'changelog_open',
+  'share_reward',
+  'invite_reward',
+  'favorite_add',
 ]);
 
 const TAB_LABELS: Record<string, string> = {
@@ -72,11 +75,13 @@ const TAB_LABELS: Record<string, string> = {
   market: 'Bảng giá thị trường',
   atlas: 'Toàn cảnh thị trường',
   news: 'Tin nóng BĐS',
-  land: 'Bảng giá nhà nước',
+  land: 'Bảng giá đất công bố',
   data: 'Kho bảng giá',
   agents: 'AI Agent & MCP',
   analytics: 'Thống kê Traffic',
   settings: 'Hệ thống',
+  growth: 'Share / Mời bạn',
+  favorites: 'Khu vực yêu thích',
 };
 
 const EVENT_LABELS: Record<string, string> = {
@@ -88,6 +93,9 @@ const EVENT_LABELS: Record<string, string> = {
   auth_login: 'Đăng nhập',
   auth_signup: 'Đăng ký mới',
   changelog_open: 'Mở Nhật ký cập nhật',
+  share_reward: 'Chia sẻ nhận +10 lượt',
+  invite_reward: 'Mời bạn thành công (+10)',
+  favorite_add: 'Thả tim khu vực yêu thích',
 };
 
 /** POST /api/track — Ghi nhận sự kiện truy cập (first-party, không chặn trình duyệt) */
@@ -238,8 +246,34 @@ export async function adminAnalyticsApi(env: Env, url: URL): Promise<Response> {
     }
   }
 
-  // Tổng số tài khoản đã đăng ký trong hệ thống
-  const usersRow = await env.DB.prepare('SELECT COUNT(*) AS n FROM users').first<{ n: number }>();
+  // Tổng số tài khoản + Top Khu vực khách thả tim nhiều nhất + Chỉ số Viral (Share & Mời bạn)
+  const [usersRow, favTopRes, growthRows] = await Promise.all([
+    env.DB.prepare('SELECT COUNT(*) AS n FROM users').first<{ n: number }>(),
+    env.DB.prepare(
+      `SELECT target_key, target_type, label, province, MAX(price_m2) AS price_m2, COUNT(*) AS hearts, MAX(created_at) AS latest
+       FROM user_favorites
+       GROUP BY target_key
+       ORDER BY hearts DESC, latest DESC
+       LIMIT 20`,
+    )
+      .all<{ target_key: string; target_type: string; label: string; province: string; price_m2: number; hearts: number; latest: string }>()
+      .catch(() => ({ results: [] })),
+    Promise.all([
+      env.DB.prepare(`SELECT COUNT(*) AS n FROM quota_bonuses WHERE bonus_type = 'share_social'`).first<{ n: number }>().catch(() => ({ n: 0 })),
+      env.DB.prepare('SELECT COUNT(*) AS n FROM referral_claims').first<{ n: number }>().catch(() => ({ n: 0 })),
+      env.DB.prepare('SELECT COUNT(*) AS total, COUNT(DISTINCT subject_key) AS unique_users FROM user_favorites')
+        .first<{ total: number; unique_users: number }>()
+        .catch(() => ({ total: 0, unique_users: 0 })),
+    ]),
+  ]);
+
+  const topFavorites = favTopRes.results || [];
+  const growthSummary = {
+    share_claims: Number(growthRows[0]?.n || 0),
+    invite_claims: Number(growthRows[1]?.n || 0),
+    total_favorites: Number(growthRows[2]?.total || 0),
+    favorite_users: Number(growthRows[2]?.unique_users || 0),
+  };
 
   const topTabs = [...tabStats.entries()]
     .map(([tab, st]) => ({
@@ -309,6 +343,8 @@ export async function adminAnalyticsApi(env: Env, url: URL): Promise<Response> {
     top_tabs: topTabs,
     top_actions: topActions,
     top_targets: topTargets,
+    top_favorites: topFavorites,
+    growth_summary: growthSummary,
     referrers,
     devices,
     cities,

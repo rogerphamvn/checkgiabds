@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Crown, Loader2, Lock, Sparkles, X } from 'lucide-react';
+import { CheckCircle2, Clock, Crown, Gift, Loader2, Lock, Share2, Sparkles, Users, X } from 'lucide-react';
 import { useQuota } from '../lib/quota';
 import { useAdmin } from '../lib/auth';
 import { getSession } from '../lib/session';
@@ -24,7 +24,7 @@ function formatCountdown(resetIso: string): string {
 }
 
 export default function SoftWallModal() {
-  const { wall, closeWall } = useQuota();
+  const { wall, closeWall, openRewards } = useQuota();
   const { user, openAuthModal } = useAdmin();
   const [countdown, setCountdown] = useState('');
   const [wlBusy, setWlBusy] = useState(false);
@@ -105,6 +105,37 @@ export default function SoftWallModal() {
 
         {isGuest ? (
           <>
+            <div className="panel-flat p-3.5 space-y-2 border border-jade-400/30">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-jade-400">
+                <Gift className="w-4 h-4 shrink-0" /> Cần thêm lượt ngay lúc này? (Miễn phí)
+              </div>
+              <p className="text-[11.5px] text-mist-300 leading-relaxed">
+                Chia sẻ trang lên Facebook/Zalo được cộng ngay <b>+10 lượt</b>, hoặc gửi link mời bạn bè để cả hai cùng nhận <b>+10 lượt/bạn</b>!
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeWall();
+                    openRewards();
+                  }}
+                  className="btn btn-gold !min-h-[38px] !py-1.5 !px-2.5 text-xs"
+                >
+                  <Share2 className="w-3.5 h-3.5 shrink-0" /> Share +10 lượt
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeWall();
+                    openRewards();
+                  }}
+                  className="btn !min-h-[38px] !py-1.5 !px-2.5 text-xs"
+                >
+                  <Users className="w-3.5 h-3.5 text-jade-400 shrink-0" /> Mời bạn +10
+                </button>
+              </div>
+            </div>
+
             <p className="text-mist-300 leading-relaxed" style={{ fontSize: 'var(--fs-small)' }}>
               {wall.limit === 0
                 ? `Tính năng ${featName} dành cho thành viên đã đăng nhập. Tạo tài khoản 1 chạm bằng Google hoàn toàn miễn phí.`
@@ -115,7 +146,7 @@ export default function SoftWallModal() {
                 <CheckCircle2 className="w-4 h-4 text-jade-400 shrink-0" /> <b>10 lượt định giá</b> &amp; <b>15 lượt soi thửa GIS</b> mỗi ngày
               </li>
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-jade-400 shrink-0" /> Mở đầy đủ <b>3.675 lớp quy hoạch</b> phủ trên Google Vệ tinh
+                <CheckCircle2 className="w-4 h-4 text-jade-400 shrink-0" /> Mở đầy đủ <b>5.070 lớp quy hoạch</b> phủ trên Google Vệ tinh
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-jade-400 shrink-0" /> Đào sâu <b>biểu đồ biên độ 3 đường</b> &amp; lưu hồ sơ dự án
@@ -134,6 +165,18 @@ export default function SoftWallModal() {
               <span>Tiếp tục với Google (Gmail) — Miễn phí</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => {
+                closeWall();
+                openRewards();
+              }}
+              className="btn w-full !min-h-[42px] !whitespace-normal text-center leading-snug !px-4 !py-2 text-xs"
+            >
+              <Gift className="w-4 h-4 text-jade-400 shrink-0" />
+              <span>Hoặc Share Facebook / Mời bạn bè → Nhận ngay +10 lượt miễn phí</span>
+            </button>
+
             <div className="flex items-center justify-between text-mist-400 pt-1 border-t border-white/[0.07]" style={{ fontSize: '11px' }}>
               <span className="inline-flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-gold-400" /> Làm mới lượt sau: <b className="num text-mist-200">{countdown}</b>
@@ -149,6 +192,37 @@ export default function SoftWallModal() {
                 <div className="num font-display font-bold text-gold-400 text-xl mt-0.5">{countdown}</div>
               </div>
               <Clock className="w-6 h-6 text-gold-400/70" />
+            </div>
+
+            <div className="panel-flat p-3.5 space-y-2 border border-jade-400/30">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-jade-400">
+                <Gift className="w-4 h-4 shrink-0" /> Cần thêm lượt ngay lúc này? (Miễn phí)
+              </div>
+              <p className="text-[11.5px] text-mist-300 leading-relaxed">
+                Chia sẻ trang lên Facebook/Zalo được cộng ngay <b>+10 lượt</b>, hoặc gửi link mời bạn bè để cả hai cùng nhận <b>+10 lượt/bạn</b>!
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeWall();
+                    openRewards();
+                  }}
+                  className="btn btn-gold !min-h-[38px] !py-1.5 !px-2.5 text-xs"
+                >
+                  <Share2 className="w-3.5 h-3.5 shrink-0" /> Share +10 lượt
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeWall();
+                    openRewards();
+                  }}
+                  className="btn !min-h-[38px] !py-1.5 !px-2.5 text-xs"
+                >
+                  <Users className="w-3.5 h-3.5 text-jade-400 shrink-0" /> Mời bạn +10
+                </button>
+              </div>
             </div>
 
             <p className="text-mist-300 leading-relaxed" style={{ fontSize: 'var(--fs-small)' }}>

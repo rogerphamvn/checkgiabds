@@ -189,6 +189,43 @@ async function getUsedMap(env: Env, dateVn: string, subjectKey: string): Promise
   return out;
 }
 
+async function getBonusInfo(env: Env, dateVn: string, subjectKey: string) {
+  let shareToday = 0;
+  let inviteBonus = 0;
+  let inviteCount = 0;
+  try {
+    const [bRes, rRow] = await Promise.all([
+      env.DB.prepare(
+        `SELECT bonus_type, date_vn, bonus_amount FROM quota_bonuses
+         WHERE subject_key = ? AND (date_vn = ? OR bonus_type IN ('invite_friend', 'invited_welcome'))`,
+      )
+        .bind(subjectKey, dateVn)
+        .all<{ bonus_type: string; date_vn: string; bonus_amount: number }>(),
+      env.DB.prepare('SELECT COUNT(*) AS n FROM referral_claims WHERE referrer_key = ?')
+        .bind(subjectKey)
+        .first<{ n: number }>(),
+    ]);
+    for (const r of bRes.results || []) {
+      const amt = Number(r.bonus_amount || 0);
+      if (r.bonus_type === 'share_social' && r.date_vn === dateVn) shareToday += amt;
+      else if (r.bonus_type === 'invite_friend' || r.bonus_type === 'invited_welcome') inviteBonus += amt;
+    }
+    inviteCount = Number(rRow?.n || 0);
+  } catch {
+    /* ignore if migration pending */
+  }
+  const effectiveInvite = Math.min(100, inviteBonus);
+  return {
+    total_today: Math.min(10, shareToday) + effectiveInvite,
+    shared_today: shareToday > 0,
+    invite_count: inviteCount,
+    invite_bonus: effectiveInvite,
+    referral_code: subjectKey.replace(':', '_'),
+  };
+}
+
+const BONUS_FEATURES = new Set<QuotaFeature>(['valuation', 'parcel_gis', 'market_drilldown', 'price_table']);
+
 /** GET /api/me/quota — Trả toàn bộ trạng thái hạn mức hôm nay cho UI Quota Pill */
 export async function getMyQuotaApi(env: Env, req: Request, user: AuthIdentity, isSuperAdmin: boolean): Promise<Response> {
   const cfg = await loadQuotaConfig(env);
@@ -204,14 +241,18 @@ export async function getMyQuotaApi(env: Env, req: Request, user: AuthIdentity, 
     if (setCookie) extraHeaders['Set-Cookie'] = setCookie;
   }
 
-  const usedMap = plan === 'super_admin' ? new Map() : await getUsedMap(env, dateVn, subjectKey);
+  const [usedMap, bonus] = await Promise.all([
+    plan === 'super_admin' ? Promise.resolve(new Map()) : getUsedMap(env, dateVn, subjectKey),
+    getBonusInfo(env, dateVn, subjectKey),
+  ]);
   const features: Record<string, { used: number; limit: number; remaining: number }> = {};
 
   for (const fm of FEATURE_META) {
     if (plan === 'super_admin' || !cfg.enforced) {
       features[fm.key] = { used: usedMap.get(fm.key)?.used ?? 0, limit: -1, remaining: -1 };
     } else {
-      const lim = cfg.limits[plan][fm.key];
+      const baseLim = cfg.limits[plan][fm.key];
+      const lim = baseLim > 0 && BONUS_FEATURES.has(fm.key) ? baseLim + bonus.total_today : baseLim;
       const used = usedMap.get(fm.key)?.used ?? 0;
       const remaining = lim < 0 ? -1 : Math.max(0, lim - used);
       features[fm.key] = { used, limit: lim, remaining };
@@ -226,6 +267,7 @@ export async function getMyQuotaApi(env: Env, req: Request, user: AuthIdentity, 
       plan,
       date_vn: dateVn,
       reset_at_vn: resetAtVn,
+      bonus,
       features,
     },
     200,
@@ -252,8 +294,8 @@ export async function consumeQuotaApi(env: Env, req: Request, user: AuthIdentity
     return jsonRes({ ok: true, plan, feature, used: 0, limit: -1, remaining: -1, reset_at_vn: resetAtVn });
   }
 
-  const limit = cfg.limits[plan][feature];
-  if (limit < 0) {
+  const baseLimit = cfg.limits[plan][feature];
+  if (baseLimit < 0) {
     return jsonRes({ ok: true, plan, feature, used: 0, limit: -1, remaining: -1, reset_at_vn: resetAtVn });
   }
 
@@ -273,6 +315,9 @@ export async function consumeQuotaApi(env: Env, req: Request, user: AuthIdentity
       ipSoftKey = `ip:${h}`;
     }
   }
+
+  const bonus = await getBonusInfo(env, dateVn, primaryKey);
+  const limit = baseLimit > 0 && BONUS_FEATURES.has(feature) ? baseLimit + bonus.total_today : baseLimit;
 
   if (limit === 0) {
     return jsonRes(
@@ -560,4 +605,200 @@ export async function cleanupOldUsage(env: Env): Promise<void> {
   } catch {
     /* ignore */
   }
+}
+
+// =========================================================================
+// VIRAL GROWTH REWARDS: SHARE +10 LƯỢT & INVITE BẠN +10 LƯỢT + FAVORITES ❤️
+// =========================================================================
+
+/** POST /api/rewards/share — Chia sẻ mạng xã hội cộng ngay +10 lượt tra cứu hôm nay (1 lần/ngày) */
+export async function claimShareRewardApi(env: Env, req: Request, user: AuthIdentity): Promise<Response> {
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const channel = String(body.channel || 'social').trim().slice(0, 32);
+  const dateVn = getDateVn();
+  const extraHeaders: Record<string, string> = {};
+
+  let subjectKey = user ? `u:${user.id}` : '';
+  if (!user) {
+    const { anonId, setCookie } = await resolveAnonCookie(req, env);
+    subjectKey = `c:${anonId}`;
+    if (setCookie) extraHeaders['Set-Cookie'] = setCookie;
+  }
+
+  const existing = await env.DB.prepare(
+    `SELECT id FROM quota_bonuses WHERE subject_key = ? AND date_vn = ? AND bonus_type = 'share_social' LIMIT 1`,
+  )
+    .bind(subjectKey, dateVn)
+    .first<{ id: string }>();
+
+  if (existing) {
+    const bonus = await getBonusInfo(env, dateVn, subjectKey);
+    return jsonRes(
+      { ok: true, already_claimed: true, added: 0, message: 'Bạn đã nhận +10 lượt chia sẻ hôm nay rồi. Mời thêm bạn bè để nhận thêm +10 lượt mỗi bạn!', bonus },
+      200,
+      extraHeaders,
+    );
+  }
+
+  const ts = nowIso();
+  await env.DB.prepare(
+    `INSERT INTO quota_bonuses (id, subject_key, date_vn, bonus_type, bonus_amount, meta, created_at)
+     VALUES (?, ?, ?, 'share_social', 10, ?, ?)`,
+  )
+    .bind(makeId('qb'), subjectKey, dateVn, channel, ts)
+    .run();
+
+  // Ghi nhận vào analytics_events cho Dashboard Super Admin
+  try {
+    await env.DB.prepare(
+      `INSERT INTO analytics_events (id, event_type, tab, target, visitor_id, session_id, user_role, device, referrer, country, city, created_at)
+       VALUES (?, 'share_reward', 'growth', ?, ?, ?, ?, 'web', 'direct', '', '', ?)`,
+    )
+      .bind(makeId('ev'), channel, subjectKey, subjectKey, user ? 'user' : 'guest', ts)
+      .run();
+  } catch { /* ignore */ }
+
+  const bonus = await getBonusInfo(env, dateVn, subjectKey);
+  return jsonRes(
+    { ok: true, already_claimed: false, added: 10, message: 'Cảm ơn bạn đã chia sẻ! Hệ thống vừa cộng ngay +10 lượt tra cứu hôm nay.', bonus },
+    200,
+    extraHeaders,
+  );
+}
+
+/** POST /api/rewards/claim-invite — Khi bạn mới đăng nhập qua link ?ref=<code> -> cộng +10 lượt cho CẢ 2 */
+export async function claimInviteRewardApi(env: Env, req: Request, user: AuthIdentity): Promise<Response> {
+  if (!user?.id) {
+    return jsonRes({ ok: false, error: 'LOGIN_REQUIRED', message: 'Đăng nhập để nhận +10 lượt thưởng mời bạn.' }, 401);
+  }
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const rawRef = String(body.ref_code || '').trim().slice(0, 64);
+  if (!rawRef || !/^[uc]_[a-zA-Z0-9_-]{3,48}$/.test(rawRef)) {
+    return jsonRes({ ok: false, error: 'invalid_ref' }, 400);
+  }
+
+  const referrerKey = `${rawRef[0]}:${rawRef.slice(2)}`;
+  const myKey = `u:${user.id}`;
+  if (referrerKey === myKey) {
+    return jsonRes({ ok: false, error: 'self_invite', message: 'Không thể tự dùng link mời của chính mình.' }, 400);
+  }
+
+  const already = await env.DB.prepare('SELECT id FROM referral_claims WHERE invitee_user_id = ? LIMIT 1')
+    .bind(user.id)
+    .first<{ id: string }>();
+  if (already) {
+    return jsonRes({ ok: true, already_claimed: true, added: 0 });
+  }
+
+  const dateVn = getDateVn();
+  const ts = nowIso();
+  try {
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO referral_claims (id, referrer_key, invitee_user_id, created_at) VALUES (?, ?, ?, ?)')
+        .bind(makeId('rc'), referrerKey, user.id, ts),
+      env.DB.prepare(
+        `INSERT INTO quota_bonuses (id, subject_key, date_vn, bonus_type, bonus_amount, meta, created_at)
+         VALUES (?, ?, ?, 'invite_friend', 10, ?, ?)`,
+      ).bind(makeId('qb'), referrerKey, dateVn, `invitee:${user.id}`, ts),
+      env.DB.prepare(
+        `INSERT INTO quota_bonuses (id, subject_key, date_vn, bonus_type, bonus_amount, meta, created_at)
+         VALUES (?, ?, ?, 'invited_welcome', 10, ?, ?)`,
+      ).bind(makeId('qb'), myKey, dateVn, `referrer:${referrerKey}`, ts),
+    ]);
+
+    try {
+      await env.DB.prepare(
+        `INSERT INTO analytics_events (id, event_type, tab, target, visitor_id, session_id, user_role, device, referrer, country, city, created_at)
+         VALUES (?, 'invite_reward', 'growth', ?, ?, ?, 'user', 'web', 'direct', '', '', ?)`,
+      )
+        .bind(makeId('ev'), referrerKey, myKey, myKey, ts)
+        .run();
+    } catch { /* ignore */ }
+
+    const bonus = await getBonusInfo(env, dateVn, myKey);
+    return jsonRes({
+      ok: true,
+      already_claimed: false,
+      added: 10,
+      message: 'Nhận ngay +10 lượt tra cứu thưởng từ lời mời bạn bè (người mời cũng đã nhận +10 lượt)!',
+      bonus,
+    });
+  } catch {
+    return jsonRes({ ok: true, already_claimed: true, added: 0 });
+  }
+}
+
+/** GET /api/favorites — Danh sách khu vực/giá khách đã bấm dấu tim ❤️ */
+export async function listFavoritesApi(env: Env, req: Request, user: AuthIdentity): Promise<Response> {
+  const extraHeaders: Record<string, string> = {};
+  let subjectKey = user ? `u:${user.id}` : '';
+  if (!user) {
+    const { anonId, setCookie } = await resolveAnonCookie(req, env);
+    subjectKey = `c:${anonId}`;
+    if (setCookie) extraHeaders['Set-Cookie'] = setCookie;
+  }
+
+  const res = await env.DB.prepare(
+    `SELECT id, target_key, target_type, label, province, price_m2, created_at
+     FROM user_favorites WHERE subject_key = ? ORDER BY created_at DESC LIMIT 80`,
+  )
+    .bind(subjectKey)
+    .all<{ id: string; target_key: string; target_type: string; label: string; province: string; price_m2: number; created_at: string }>();
+
+  const items = res.results || [];
+  return jsonRes({ ok: true, items, keys: items.map((x) => x.target_key) }, 200, extraHeaders);
+}
+
+/** POST /api/favorites/toggle — Bật/tắt dấu tim yêu thích cho 1 khu vực / tuyến đường / mức giá */
+export async function toggleFavoriteApi(env: Env, req: Request, user: AuthIdentity): Promise<Response> {
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const targetKey = String(body.target_key || '').trim().slice(0, 140);
+  const targetType = String(body.target_type || 'area').trim().slice(0, 32);
+  const label = String(body.label || '').trim().slice(0, 140);
+  const province = String(body.province || '').trim().slice(0, 80);
+  const priceM2 = Math.max(0, Math.round(Number(body.price_m2 || 0)));
+
+  if (!targetKey || !label) {
+    return jsonRes({ ok: false, error: 'missing_target' }, 400);
+  }
+
+  const extraHeaders: Record<string, string> = {};
+  let subjectKey = user ? `u:${user.id}` : '';
+  if (!user) {
+    const { anonId, setCookie } = await resolveAnonCookie(req, env);
+    subjectKey = `c:${anonId}`;
+    if (setCookie) extraHeaders['Set-Cookie'] = setCookie;
+  }
+
+  const existing = await env.DB.prepare(
+    'SELECT id FROM user_favorites WHERE subject_key = ? AND target_key = ? LIMIT 1',
+  )
+    .bind(subjectKey, targetKey)
+    .first<{ id: string }>();
+
+  let favorited = false;
+  if (existing) {
+    await env.DB.prepare('DELETE FROM user_favorites WHERE id = ?').bind(existing.id).run();
+    favorited = false;
+  } else {
+    const ts = nowIso();
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO user_favorites (id, subject_key, target_key, target_type, label, province, price_m2, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(makeId('fv'), subjectKey, targetKey, targetType, label, province, priceM2, ts)
+      .run();
+    favorited = true;
+
+    try {
+      await env.DB.prepare(
+        `INSERT INTO analytics_events (id, event_type, tab, target, visitor_id, session_id, user_role, device, referrer, country, city, created_at)
+         VALUES (?, 'favorite_add', 'favorites', ?, ?, ?, ?, 'web', 'direct', '', '', ?)`,
+      )
+        .bind(makeId('ev'), `${label}${province ? ` · ${province}` : ''}`.slice(0, 120), subjectKey, subjectKey, user ? 'user' : 'guest', ts)
+        .run();
+    } catch { /* ignore */ }
+  }
+
+  return jsonRes({ ok: true, favorited, target_key: targetKey }, 200, extraHeaders);
 }
