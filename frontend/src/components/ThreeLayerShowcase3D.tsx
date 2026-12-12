@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  AdditiveBlending,
+  ACESFilmicToneMapping,
   AmbientLight,
   BoxGeometry,
-  BufferAttribute,
-  BufferGeometry,
+  CanvasTexture,
   CatmullRomCurve3,
   Color,
   CylinderGeometry,
@@ -13,62 +12,293 @@ import {
   EdgesGeometry,
   ExtrudeGeometry,
   Group,
-  Line,
-  LineBasicMaterial,
   LineSegments,
+  LineBasicMaterial,
   Mesh,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  PCFSoftShadowMap,
+  PMREMGenerator,
   PerspectiveCamera,
   PlaneGeometry,
   PointLight,
-  Points,
-  PointsMaterial,
+  RepeatWrapping,
   RingGeometry,
+  SRGBColorSpace,
   Scene,
+  ShadowMaterial,
   Shape,
   SphereGeometry,
   TubeGeometry,
   Vector3,
   WebGLRenderer,
 } from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Layers, Pause, Play, Sparkles } from 'lucide-react';
+import { useTheme } from '../lib/theme';
 
 type LayerMode = 'auto' | 'stacked' | 'exploded' | 'satellite' | 'zoning' | 'price';
 
+function roundedRectShape(w: number, h: number, r: number): Shape {
+  const s = new Shape();
+  const x = -w / 2;
+  const y = -h / 2;
+  s.moveTo(x + r, y);
+  s.lineTo(x + w - r, y);
+  s.quadraticCurveTo(x + w, y, x + w, y + r);
+  s.lineTo(x + w, y + h - r);
+  s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  s.lineTo(x + r, y + h);
+  s.quadraticCurveTo(x, y + h, x, y + h - r);
+  s.lineTo(x, y + r);
+  s.quadraticCurveTo(x, y, x + r, y);
+  return s;
+}
+
+/** Procedural Brushed Anodized Aluminum PBR map (bump + roughness) — zero external textures, crisp at 2x DPR */
+function createBrushedMetalTexture(): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, 512, 512);
+  let seed = 4219;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let y = 0; y < 512; y++) {
+    const base = 112 + Math.floor(rand() * 32);
+    ctx.fillStyle = `rgb(${base},${base},${base})`;
+    ctx.fillRect(0, y, 512, 1);
+    for (let k = 0; k < 6; k++) {
+      const sx = Math.floor(rand() * 512);
+      const sw = 40 + Math.floor(rand() * 180);
+      const shade = 96 + Math.floor(rand() * 64);
+      ctx.fillStyle = `rgba(${shade},${shade},${shade},0.45)`;
+      ctx.fillRect(sx, y, sw, 1);
+    }
+  }
+  const tex = new CanvasTexture(c);
+  tex.wrapS = RepeatWrapping;
+  tex.wrapT = RepeatWrapping;
+  tex.repeat.set(2, 2);
+  return tex;
+}
+
+/** Procedural Knurled Metal Grip bump map for precision side rotary wheel */
+function createKnurledTexture(): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#404040';
+  ctx.fillRect(0, 0, 256, 64);
+  for (let x = 0; x < 256; x += 6) {
+    const g = ctx.createLinearGradient(x, 0, x + 6, 0);
+    g.addColorStop(0, '#222222');
+    g.addColorStop(0.5, '#f2f2f2');
+    g.addColorStop(1, '#222222');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, 0, 6, 64);
+  }
+  const tex = new CanvasTexture(c);
+  tex.wrapS = RepeatWrapping;
+  tex.wrapT = RepeatWrapping;
+  tex.repeat.set(3, 1);
+  return tex;
+}
+
+/** Procedural High-DPI OLED Cadastral Display Texture (1024x640) */
+function createOledDisplayTexture(): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 640;
+  const ctx = c.getContext('2d')!;
+
+  // Deep obsidian OLED background
+  const bg = ctx.createLinearGradient(0, 0, 1024, 640);
+  bg.addColorStop(0, '#07110E');
+  bg.addColorStop(0.55, '#0B1A15');
+  bg.addColorStop(1, '#081310');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 1024, 640);
+
+  // Subtle architectural grid
+  ctx.strokeStyle = 'rgba(61, 220, 151, 0.10)';
+  ctx.lineWidth = 1.5;
+  for (let x = 0; x <= 1024; x += 48) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 640);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= 640; y += 48) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(1024, y);
+    ctx.stroke();
+  }
+
+  // Stylized glowing river & arterial roads
+  ctx.strokeStyle = 'rgba(72, 168, 255, 0.24)';
+  ctx.lineWidth = 34;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-40, 490);
+  ctx.bezierCurveTo(260, 410, 520, 520, 1060, 290);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(245, 200, 94, 0.48)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(60, 140);
+  ctx.lineTo(940, 540);
+  ctx.moveTo(190, 580);
+  ctx.lineTo(740, 110);
+  ctx.stroke();
+
+  // Glowing zoning parcels on screen
+  const parcels: [number, number, number, number, string, string][] = [
+    [130, 210, 165, 115, 'rgba(240, 106, 92, 0.28)', '#F06A5C'],
+    [320, 195, 185, 130, 'rgba(245, 200, 94, 0.34)', '#F5C85E'],
+    [530, 185, 175, 120, 'rgba(61, 220, 151, 0.28)', '#3DDC97'],
+    [730, 210, 165, 105, 'rgba(154, 114, 242, 0.28)', '#A882FA'],
+    [160, 355, 155, 110, 'rgba(61, 220, 151, 0.24)', '#3DDC97'],
+    [345, 350, 210, 125, 'rgba(245, 200, 94, 0.26)', '#F5C85E'],
+  ];
+  for (const [x, y, w, h, fill, stroke] of parcels) {
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 14);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Crisp OLED HUD header bar
+  ctx.fillStyle = 'rgba(4, 11, 8, 0.86)';
+  ctx.fillRect(0, 0, 1024, 86);
+  ctx.fillStyle = '#3DDC97';
+  ctx.beginPath();
+  ctx.arc(46, 43, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.font = '700 26px "Be Vietnam Pro", system-ui, sans-serif';
+  ctx.fillStyle = '#F5FBF8';
+  ctx.fillText('ĐỊNH GIÁ ĐẤT · 34 TỈNH/THÀNH', 72, 52);
+
+  ctx.font = '700 24px "JetBrains Mono", monospace';
+  ctx.fillStyle = '#F5C85E';
+  ctx.textAlign = 'right';
+  ctx.fillText('110.765+ TIN · 573.821 ĐƯỜNG', 984, 52);
+  ctx.textAlign = 'left';
+
+  // Bottom live telemetry ribbon
+  ctx.fillStyle = 'rgba(4, 11, 8, 0.84)';
+  ctx.fillRect(0, 560, 1024, 80);
+  ctx.font = '700 22px "JetBrains Mono", monospace';
+  ctx.fillStyle = '#6BE8B2';
+  ctx.fillText('ODT · ONT · CLN · TMD', 38, 608);
+  ctx.fillStyle = '#FFE492';
+  ctx.textAlign = 'right';
+  ctx.fillText('CHECKGIABDS.ONLINE', 984, 608);
+
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
+  return tex;
+}
+
+/** Procedural Top Segmented LED Power/Signal Bar */
+function createLedBarTexture(): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 32;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#121619';
+  ctx.fillRect(0, 0, 256, 32);
+  const colors = ['#EF5350', '#F2744B', '#F59E0B', '#F5C85E', '#D4E157', '#66BB6A', '#3DDC97', '#3DDC97'];
+  const segW = 24;
+  for (let i = 0; i < 8; i++) {
+    ctx.fillStyle = colors[i];
+    ctx.beginPath();
+    ctx.roundRect(12 + i * 29, 5, segW, 22, 4);
+    ctx.fill();
+  }
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
+  return tex;
+}
+
+/** Procedural Precision Compass Dial Face */
+function createDialFaceTexture(): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 126);
+  grad.addColorStop(0, '#F5F4F0');
+  grad.addColorStop(0.76, '#E4E2DC');
+  grad.addColorStop(1, '#B8B7B2');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Precision concentric machined rings
+  ctx.strokeStyle = 'rgba(20, 28, 24, 0.14)';
+  ctx.lineWidth = 2;
+  for (const r of [56, 86, 110]) {
+    ctx.beginPath();
+    ctx.arc(128, 128, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // 4-point tactile compass star in coral-gold
+  ctx.fillStyle = '#E66A4A';
+  ctx.beginPath();
+  ctx.moveTo(128, 66);
+  ctx.quadraticCurveTo(136, 118, 190, 128);
+  ctx.quadraticCurveTo(136, 138, 128, 190);
+  ctx.quadraticCurveTo(120, 138, 66, 128);
+  ctx.quadraticCurveTo(120, 118, 128, 66);
+  ctx.closePath();
+  ctx.fill();
+
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
+  return tex;
+}
+
 /**
- * Interactive 3D Three.js Architectural Motion Graphic (3Dviz Pro Max)
- * 3 lớp dữ liệu chồng khớp trực quan:
- *  - Nền địa hình obsidian nổi khối
- *  - Lớp 1: Vệ tinh & lưới giao thông vàng champagne + dòng dữ liệu chuyển động
- *  - Lớp 2: 16 lô đất quy hoạch 3D phát sáng (ODT / ONT / CLN / TMD) kèm tia quét địa chính
- *  - Lớp 3: Biểu đồ 3 đường (P90 / Trung vị / P10) nổi 3D + vòng radar định giá xoay liên tục
+ * Tactile PBR Studio 3D Showcase — Industrial Craft Standard (RoomEnvironment IBL + ACESFilmic + PCFSoftShadow)
+ * Tự động đồng bộ giữa Light Studio Cyclorama (nhôm bạc phay xước) & Dark Obsidian Studio (titan gunmetal).
  */
 export default function ThreeLayerShowcase3D() {
+  const { isLight } = useTheme();
   const mountRef = useRef<HTMLDivElement | null>(null);
   const modeRef = useRef<LayerMode>('auto');
   const playingRef = useRef(true);
+  const lightRef = useRef(isLight);
 
   const [mode, setMode] = useState<LayerMode>('auto');
   const [playing, setPlaying] = useState(true);
-  const [activePhase, setActivePhase] = useState<string>('Vệ tinh · Quy hoạch · Lịch sử giá');
+  const [activePhase, setActivePhase] = useState<string>('Thiết bị 3D PBR · Vệ tinh · Quy hoạch · Lịch sử giá');
   const [webglFailed, setWebglFailed] = useState(false);
 
   useEffect(() => {
     modeRef.current = mode;
   }, [mode]);
-
   useEffect(() => {
     playingRef.current = playing;
   }, [playing]);
+  useEffect(() => {
+    lightRef.current = isLight;
+  }, [isLight]);
 
   useEffect(() => {
-    const container = mountRef.current;
-    if (!container) return;
-
-    const reducedMotion =
-      typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const el = mountRef.current;
+    if (!el) return;
 
     let renderer: WebGLRenderer;
     try {
@@ -78,638 +308,773 @@ export default function ThreeLayerShowcase3D() {
       return;
     }
 
+    const getSize = () => ({
+      w: Math.max(300, el.clientWidth || 640),
+      h: Math.max(260, el.clientHeight || 400),
+    });
+
+    const { w, h } = getSize();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(container.clientWidth || 560, container.clientHeight || 420);
+    renderer.setSize(w, h);
+    renderer.toneMapping = ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = PCFSoftShadowMap;
     renderer.setClearColor(0x000000, 0);
-    container.innerHTML = '';
-    container.appendChild(renderer.domElement);
-    renderer.domElement.style.display = 'block';
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = '100%';
+    el.innerHTML = '';
+    el.appendChild(renderer.domElement);
 
     const scene = new Scene();
-    const camera = new PerspectiveCamera(35, (container.clientWidth || 560) / (container.clientHeight || 420), 0.1, 100);
-    camera.position.set(6.5, 4.9, 6.6);
-    camera.lookAt(0, 0.92, 0);
+    const pmrem = new PMREMGenerator(renderer);
+    const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envRT.texture;
 
-    // Hệ thống chiếu sáng studio Obsidian-Emerald + Champagne Gold
-    const ambient = new AmbientLight(0x88b8a4, 0.9);
+    const camera = new PerspectiveCamera(35, w / h, 0.1, 100);
+    camera.position.set(5.4, 4.9, 6.9);
+    camera.lookAt(0, 0.35, 0);
+
+    // 3-point Studio Softbox Lighting Rig
+    const ambient = new AmbientLight(0xffffff, 0.45);
     scene.add(ambient);
 
-    const keyLight = new DirectionalLight(0xfff1d6, 2.2);
-    keyLight.position.set(6, 10, 5);
+    const keyLight = new DirectionalLight(0xfff6e8, 2.35);
+    keyLight.position.set(6.5, 9.5, 6.2);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 26;
+    keyLight.shadow.camera.left = -5.5;
+    keyLight.shadow.camera.right = 5.5;
+    keyLight.shadow.camera.top = 5.5;
+    keyLight.shadow.camera.bottom = -5.5;
+    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.radius = 3.5;
     scene.add(keyLight);
 
-    const rimEmerald = new DirectionalLight(0x3ddc97, 1.5);
-    rimEmerald.position.set(-7, 4, -5);
-    scene.add(rimEmerald);
+    const rimLight = new DirectionalLight(0x9be7ff, 1.15);
+    rimLight.position.set(-7.0, 5.2, -5.0);
+    scene.add(rimLight);
 
-    const goldGlow = new PointLight(0xe8b44a, 2.4, 14);
-    goldGlow.position.set(1.2, 2.4, 1.8);
-    scene.add(goldGlow);
+    const fillLight = new PointLight(0xf5c85e, 1.4, 18);
+    fillLight.position.set(-4.5, 2.8, 5.5);
+    scene.add(fillLight);
 
-    const jadeGlow = new PointLight(0x3ddc97, 1.8, 12);
-    jadeGlow.position.set(-1.6, 1.6, -1.2);
-    scene.add(jadeGlow);
+    // Procedural PBR Textures
+    const brushedTex = createBrushedMetalTexture();
+    const knurlTex = createKnurledTexture();
+    const oledTex = createOledDisplayTexture();
+    const ledTex = createLedBarTexture();
+    const dialTex = createDialFaceTexture();
+
+    // Ground Contact Shadow Receiver
+    const shadowPlane = new Mesh(
+      new PlaneGeometry(18, 18),
+      new ShadowMaterial({ opacity: isLight ? 0.18 : 0.38 }),
+    );
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = -0.82;
+    shadowPlane.receiveShadow = true;
+    scene.add(shadowPlane);
 
     const root = new Group();
     scene.add(root);
 
-    const S = 3.2; // kích thước bản đồ vuông 3.2 x 3.2
-    const disposables: { dispose: () => void }[] = [];
-    const track = <T extends { dispose: () => void }>(obj: T): T => {
-      disposables.push(obj);
-      return obj;
-    };
-
     // =========================================================================
-    // LAYER 0: Đế địa hình Obsidian 3D nổi khối
+    // LAYER 0: TACTILE BRUSHED-ALUMINUM INDUSTRIAL CADASTRAL DECK
     // =========================================================================
-    const baseGroup = new Group();
-    root.add(baseGroup);
+    const deckGroup = new Group();
+    root.add(deckGroup);
 
-    const plinthGeo = track(new BoxGeometry(S, 0.34, S));
-    const plinthMat = track(
+    const chassisMat = new MeshPhysicalMaterial({
+      color: isLight ? 0xd2d4da : 0x26312d,
+      metalness: 0.78,
+      roughness: 0.30,
+      roughnessMap: brushedTex,
+      bumpMap: brushedTex,
+      bumpScale: 0.012,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.24,
+    });
+
+    const accentTrimMat = new MeshPhysicalMaterial({
+      color: isLight ? 0x2e4a62 : 0xcfa042,
+      metalness: 0.72,
+      roughness: 0.28,
+      clearcoat: 0.4,
+    });
+
+    // Main chamfered aluminum body
+    const bodyShape = roundedRectShape(5.2, 3.6, 0.34);
+    const bodyGeo = new ExtrudeGeometry(bodyShape, {
+      depth: 0.34,
+      bevelEnabled: true,
+      bevelSegments: 5,
+      steps: 1,
+      bevelSize: 0.07,
+      bevelThickness: 0.07,
+    });
+    bodyGeo.rotateX(Math.PI / 2);
+    const bodyMesh = new Mesh(bodyGeo, chassisMat);
+    bodyMesh.position.y = 0.05;
+    bodyMesh.castShadow = true;
+    bodyMesh.receiveShadow = true;
+    deckGroup.add(bodyMesh);
+
+    // Recessed anodized mid-seam gasket around chassis perimeter
+    const seamShape = roundedRectShape(5.26, 3.66, 0.35);
+    const seamGeo = new ExtrudeGeometry(seamShape, { depth: 0.08, bevelEnabled: false });
+    seamGeo.rotateX(Math.PI / 2);
+    const seamMesh = new Mesh(seamGeo, accentTrimMat);
+    seamMesh.position.y = -0.09;
+    deckGroup.add(seamMesh);
+
+    // Top recessed OLED screen frame + live glossy display
+    const bezelGeo = new ExtrudeGeometry(roundedRectShape(3.55, 2.22, 0.16), {
+      depth: 0.04,
+      bevelEnabled: true,
+      bevelSegments: 3,
+      bevelSize: 0.025,
+      bevelThickness: 0.025,
+    });
+    bezelGeo.rotateX(Math.PI / 2);
+    const bezelMesh = new Mesh(
+      bezelGeo,
+      new MeshStandardMaterial({ color: 0x111716, metalness: 0.4, roughness: 0.45 }),
+    );
+    bezelMesh.position.set(-0.56, 0.14, -0.30);
+    deckGroup.add(bezelMesh);
+
+    const screenMesh = new Mesh(
+      new PlaneGeometry(3.38, 2.04),
+      new MeshPhysicalMaterial({
+        map: oledTex,
+        emissiveMap: oledTex,
+        emissive: new Color(0xffffff),
+        emissiveIntensity: 0.52,
+        roughness: 0.06,
+        metalness: 0.05,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.04,
+      }),
+    );
+    screenMesh.rotation.x = -Math.PI / 2;
+    screenMesh.position.set(-0.56, 0.172, -0.30);
+    deckGroup.add(screenMesh);
+
+    // Top segmented glowing LED spectrum bar (echoing Pocket Arcade signature detail)
+    const ledMesh = new Mesh(
+      new BoxGeometry(1.12, 0.045, 0.13),
       new MeshStandardMaterial({
-        color: 0x0c1612,
-        roughness: 0.72,
-        metalness: 0.25,
+        map: ledTex,
+        emissiveMap: ledTex,
+        emissive: new Color(0xffffff),
+        emissiveIntensity: 0.9,
+        roughness: 0.2,
       }),
     );
-    const plinth = new Mesh(plinthGeo, plinthMat);
-    plinth.position.y = -0.17;
-    baseGroup.add(plinth);
+    ledMesh.position.set(1.62, 0.135, -1.42);
+    deckGroup.add(ledMesh);
 
-    // Mặt địa hình nhấp nhô (núi + thung lũng sông)
-    const terrainGeo = track(new PlaneGeometry(S * 0.98, S * 0.98, 36, 36));
-    terrainGeo.rotateX(-Math.PI / 2);
-    const tPos = terrainGeo.attributes.position as BufferAttribute;
-    for (let i = 0; i < tPos.count; i += 1) {
-      const x = tPos.getX(i);
-      const z = tPos.getZ(i);
-      const ridge = Math.sin(x * 1.9 + 0.5) * Math.cos(z * 1.6 - 0.3) * 0.14;
-      const river = Math.exp(-Math.pow((x - Math.sin(z * 1.4) * 0.45) * 2.4, 2)) * -0.11;
-      const corner = Math.max(0, (Math.hypot(x, z) - 0.9) * 0.1);
-      tPos.setY(i, 0.06 + ridge + river + corner);
-    }
-    terrainGeo.computeVertexNormals();
-    const terrainMat = track(
-      new MeshStandardMaterial({
-        color: 0x13261e,
-        roughness: 0.62,
-        metalness: 0.35,
-        flatShading: true,
-      }),
-    );
-    const terrainMesh = new Mesh(terrainGeo, terrainMat);
-    baseGroup.add(terrainMesh);
-
-    const plinthEdge = track(new EdgesGeometry(plinthGeo));
-    const plinthLines = new LineSegments(
-      plinthEdge,
-      track(new LineBasicMaterial({ color: 0x3ddc97, transparent: true, opacity: 0.28 })),
-    );
-    plinthLines.position.y = -0.17;
-    baseGroup.add(plinthLines);
-
-    // Helper dựng tấm kính viền phát sáng
-    const makeGlassPlate = (accentHex: number, opacity = 0.2) => {
-      const g = new Group();
-      const plateGeo = track(new BoxGeometry(S, 0.045, S));
-      const plateMat = track(
-        new MeshPhysicalMaterial({
-          color: 0x10251c,
-          emissive: accentHex,
-          emissiveIntensity: 0.08,
-          transparent: true,
-          opacity,
-          roughness: 0.18,
-          metalness: 0.15,
-        }),
-      );
-      const mesh = new Mesh(plateGeo, plateMat);
-      g.add(mesh);
-
-      const edges = new LineSegments(
-        track(new EdgesGeometry(plateGeo)),
-        track(new LineBasicMaterial({ color: accentHex, transparent: true, opacity: 0.55 })),
-      );
-      g.add(edges);
-      return { group: g, plateMat };
-    };
-
-    // =========================================================================
-    // LAYER 1: Vệ tinh & Mạng lưới giao thông vàng Champagne + Hạt sáng chuyển động
-    // =========================================================================
-    const satPlate = makeGlassPlate(0xe8b44a, 0.22);
-    const satGroup = satPlate.group;
-    root.add(satGroup);
-
-    const roadMat = track(new LineBasicMaterial({ color: 0xe8b44a, transparent: true, opacity: 0.72 }));
-    const subRoadMat = track(new LineBasicMaterial({ color: 0x3ddc97, transparent: true, opacity: 0.32 }));
-
-    const roadCurves: CatmullRomCurve3[] = [];
-    // Các trục đường chính cong mượt
-    const mainRoads: [number, number][][] = [
-      [[-1.4, -1.2], [-0.4, -0.5], [0.5, 0.2], [1.4, 1.15]],
-      [[-1.4, 0.7], [-0.3, 0.35], [0.6, -0.3], [1.4, -1.1]],
-      [[-0.85, -1.45], [-0.45, -0.2], [-0.15, 0.7], [0.15, 1.45]],
-      [[0.75, -1.45], [0.55, -0.35], [0.95, 0.5], [1.25, 1.45]],
+    // 3 Tactile Beveled Pill Keys (ODT Coral · CLN Sage · TMD Violet)
+    const keyDefs: { x: number; color: number }[] = [
+      { x: -1.55, color: 0xf06a5c },
+      { x: -0.70, color: 0x9b72f2 },
+      { x: 0.15, color: 0x99de4c },
     ];
-    for (const pts of mainRoads) {
-      const curve = new CatmullRomCurve3(pts.map(([x, z]) => new Vector3(x, 0.04, z)));
-      roadCurves.push(curve);
-      const lGeo = track(new BufferGeometry().setFromPoints(curve.getPoints(32)));
-      satGroup.add(new Line(lGeo, roadMat));
-    }
-    // Lưới địa chính phụ
-    for (let k = -1.2; k <= 1.21; k += 0.4) {
-      const g1 = track(new BufferGeometry().setFromPoints([new Vector3(-1.45, 0.032, k), new Vector3(1.45, 0.032, k)]));
-      const g2 = track(new BufferGeometry().setFromPoints([new Vector3(k, 0.032, -1.45), new Vector3(k, 0.032, 1.45)]));
-      satGroup.add(new Line(g1, subRoadMat));
-      satGroup.add(new Line(g2, subRoadMat));
-    }
-
-    // Các hạt dữ liệu di chuyển dọc theo trục đường
-    const movers: { mesh: Mesh; curveIdx: number; offset: number; speed: number }[] = [];
-    const moverGeo = track(new SphereGeometry(0.036, 10, 10));
-    const moverMat = track(new MeshBasicMaterial({ color: 0xffe49e }));
-    for (let i = 0; i < 12; i += 1) {
-      const m = new Mesh(moverGeo, moverMat);
-      satGroup.add(m);
-      movers.push({ mesh: m, curveIdx: i % roadCurves.length, offset: (i * 0.27) % 1, speed: 0.14 + (i % 3) * 0.04 });
-    }
-
-    // =========================================================================
-    // LAYER 2: 16 Lô đất Quy hoạch 3D phát sáng (ODT · ONT · CLN · TMD) + Tia quét
-    // =========================================================================
-    const zonePlate = makeGlassPlate(0x3ddc97, 0.17);
-    const zoneGroup = zonePlate.group;
-    root.add(zoneGroup);
-
-    type ParcelObj = { mesh: Mesh; mat: MeshPhysicalMaterial; baseY: number; cx: number; cz: number; baseEmissive: number };
-    const parcels: ParcelObj[] = [];
-    const parcelDefs: { x: number; z: number; w: number; d: number; h: number; color: number }[] = [
-      // ODT — Vàng Champagne (đất ở đô thị)
-      { x: -0.95, z: -0.85, w: 0.52, d: 0.44, h: 0.22, color: 0xe8b44a },
-      { x: -0.25, z: -0.85, w: 0.56, d: 0.42, h: 0.28, color: 0xf2c86e },
-      { x: -0.9, z: -0.18, w: 0.58, d: 0.52, h: 0.24, color: 0xe8b44a },
-      { x: -0.15, z: -0.15, w: 0.54, d: 0.54, h: 0.34, color: 0xf2c86e },
-      // ONT — Ngọc bích (đất ở nông thôn)
-      { x: 0.58, z: -0.82, w: 0.58, d: 0.48, h: 0.19, color: 0x3ddc97 },
-      { x: 0.56, z: -0.12, w: 0.56, d: 0.54, h: 0.26, color: 0x5ce8ae },
-      { x: -0.2, z: 0.58, w: 0.56, d: 0.5, h: 0.22, color: 0x3ddc97 },
-      { x: 0.55, z: 0.58, w: 0.52, d: 0.5, h: 0.2, color: 0x22b87a },
-      // CLN / NN — Xanh ngọc sâu
-      { x: -0.95, z: 0.58, w: 0.55, d: 0.52, h: 0.14, color: 0x1e8f60 },
-      { x: -0.95, z: 1.15, w: 0.58, d: 0.34, h: 0.12, color: 0x22b87a },
-      { x: -0.18, z: 1.15, w: 0.62, d: 0.34, h: 0.15, color: 0x2ea877 },
-      // TMD / SKC — Tím thạch anh
-      { x: 1.15, z: -0.82, w: 0.34, d: 0.5, h: 0.26, color: 0xb8a3d1 },
-      { x: 1.15, z: -0.12, w: 0.34, d: 0.56, h: 0.32, color: 0xc9b3e3 },
-      { x: 1.12, z: 0.6, w: 0.38, d: 0.48, h: 0.24, color: 0xa188c2 },
-      { x: 0.62, z: 1.14, w: 0.72, d: 0.34, h: 0.18, color: 0xb8a3d1 },
-    ];
-
-    for (const pd of parcelDefs) {
-      const sh = new Shape();
-      const hw = pd.w / 2;
-      const hd = pd.d / 2;
-      const r = 0.045;
-      sh.moveTo(-hw + r, -hd);
-      sh.lineTo(hw - r, -hd);
-      sh.quadraticCurveTo(hw, -hd, hw, -hd + r);
-      sh.lineTo(hw, hd - r);
-      sh.quadraticCurveTo(hw, hd, hw - r, hd);
-      sh.lineTo(-hw + r, hd);
-      sh.quadraticCurveTo(-hw, hd, -hw, hd - r);
-      sh.lineTo(-hw, -hd + r);
-      sh.quadraticCurveTo(-hw, -hd, -hw + r, -hd);
-
-      const exGeo = track(
-        new ExtrudeGeometry(sh, { depth: pd.h, bevelEnabled: true, bevelThickness: 0.018, bevelSize: 0.015, bevelSegments: 2 }),
-      );
-      exGeo.rotateX(-Math.PI / 2);
-
-      const mat = track(
+    const pillKeys: Mesh[] = [];
+    const pillGeo = new ExtrudeGeometry(roundedRectShape(0.62, 0.28, 0.12), {
+      depth: 0.09,
+      bevelEnabled: true,
+      bevelSegments: 4,
+      bevelSize: 0.028,
+      bevelThickness: 0.028,
+    });
+    pillGeo.rotateX(Math.PI / 2);
+    for (const kd of keyDefs) {
+      const km = new Mesh(
+        pillGeo,
         new MeshPhysicalMaterial({
-          color: pd.color,
-          emissive: pd.color,
-          emissiveIntensity: 0.24,
-          transparent: true,
-          opacity: 0.78,
-          roughness: 0.22,
-          metalness: 0.1,
+          color: kd.color,
+          roughness: 0.44,
+          metalness: 0.05,
+          clearcoat: 0.28,
+          clearcoatRoughness: 0.3,
         }),
       );
-      const m = new Mesh(exGeo, mat);
-      m.position.set(pd.x, 0.04, pd.z);
-      zoneGroup.add(m);
-
-      const edge = new LineSegments(
-        track(new EdgesGeometry(exGeo, 28)),
-        track(new LineBasicMaterial({ color: pd.color, transparent: true, opacity: 0.85 })),
-      );
-      m.add(edge);
-
-      parcels.push({ mesh: m, mat, baseY: 0.04, cx: pd.x, cz: pd.z, baseEmissive: 0.24 });
+      km.position.set(kd.x, 0.21, 1.24);
+      km.castShadow = true;
+      km.receiveShadow = true;
+      deckGroup.add(km);
+      pillKeys.push(km);
     }
 
-    // Thanh tia quét địa chính chạy ngang qua lớp quy hoạch
-    const scanBarGeo = track(new BoxGeometry(0.035, 0.38, S * 0.94));
-    const scanBarMat = track(
-      new MeshBasicMaterial({
-        color: 0x6be8b2,
-        transparent: true,
-        opacity: 0.42,
-        blending: AdditiveBlending,
+    // Large Precision Rotary Jog Dial (lower-right, machined metal collar + compass star face)
+    const dialGroup = new Group();
+    dialGroup.position.set(1.72, 0.15, 0.96);
+    deckGroup.add(dialGroup);
+
+    const dialOuter = new Mesh(
+      new CylinderGeometry(0.56, 0.60, 0.20, 48),
+      new MeshPhysicalMaterial({
+        color: 0x1a1e22,
+        metalness: 0.55,
+        roughness: 0.35,
+        bumpMap: knurlTex,
+        bumpScale: 0.022,
+        clearcoat: 0.25,
       }),
     );
-    const scanBar = new Mesh(scanBarGeo, scanBarMat);
-    scanBar.position.set(0, 0.2, 0);
-    zoneGroup.add(scanBar);
+    dialOuter.castShadow = true;
+    dialOuter.receiveShadow = true;
+    dialGroup.add(dialOuter);
 
-    // =========================================================================
-    // LAYER 3: Biểu đồ 3 đường biên độ giá 3D + Vòng Radar định giá xoay
-    // =========================================================================
-    const pricePlate = makeGlassPlate(0xe8b44a, 0.15);
-    const priceGroup = pricePlate.group;
-    root.add(priceGroup);
+    const dialRim = new Mesh(
+      new CylinderGeometry(0.50, 0.52, 0.22, 48),
+      new MeshPhysicalMaterial({
+        color: 0xe6e7ec,
+        metalness: 0.92,
+        roughness: 0.18,
+        clearcoat: 0.6,
+      }),
+    );
+    dialGroup.add(dialRim);
 
-    // Vòng radar đồng tâm trên mặt kính trên cùng
-    const radarGroup = new Group();
-    radarGroup.position.y = 0.04;
-    priceGroup.add(radarGroup);
+    const dialFace = new Mesh(
+      new CylinderGeometry(0.45, 0.45, 0.232, 48),
+      new MeshPhysicalMaterial({
+        map: dialTex,
+        roughness: 0.22,
+        metalness: 0.12,
+        clearcoat: 0.7,
+      }),
+    );
+    dialGroup.add(dialFace);
 
-    for (const [rad, op] of [
-      [0.42, 0.55],
-      [0.82, 0.38],
-      [1.22, 0.24],
-    ] as [number, number][]) {
-      const rGeo = track(new RingGeometry(rad - 0.012, rad, 64));
-      rGeo.rotateX(-Math.PI / 2);
-      const rMesh = new Mesh(
-        rGeo,
-        track(new MeshBasicMaterial({ color: 0xe8b44a, transparent: true, opacity: op, side: DoubleSide })),
-      );
-      radarGroup.add(rMesh);
+    // Side Knurled Metallic Thumbwheel (left edge — signature hardware silhouette)
+    const sideWheel = new Mesh(
+      new CylinderGeometry(0.24, 0.24, 0.22, 36),
+      new MeshPhysicalMaterial({
+        color: 0x3b4046,
+        metalness: 0.88,
+        roughness: 0.24,
+        bumpMap: knurlTex,
+        bumpScale: 0.03,
+      }),
+    );
+    sideWheel.rotation.z = Math.PI / 2;
+    sideWheel.position.set(-2.72, -0.08, -0.35);
+    sideWheel.castShadow = true;
+    deckGroup.add(sideWheel);
+
+    // Side Machined Vent Slots + Coral Accent Rocker Switch (left edge)
+    const ventMat = new MeshStandardMaterial({ color: 0x101417, roughness: 0.85, metalness: 0.2 });
+    for (let i = 0; i < 7; i++) {
+      const vent = new Mesh(new BoxGeometry(0.05, 0.14, 0.055), ventMat);
+      vent.position.set(-2.66, -0.06, -1.25 + i * 0.105);
+      deckGroup.add(vent);
     }
+    const sideSwitch = new Mesh(
+      new BoxGeometry(0.09, 0.12, 0.52),
+      new MeshPhysicalMaterial({ color: 0xec5a45, roughness: 0.42, clearcoat: 0.25 }),
+    );
+    sideSwitch.position.set(-2.68, -0.07, 0.58);
+    deckGroup.add(sideSwitch);
 
-    // Kim quét radar xoay liên tục
-    const sweepGeo = track(new PlaneGeometry(1.22, 0.03));
-    sweepGeo.rotateX(-Math.PI / 2);
-    sweepGeo.translate(0.61, 0.008, 0);
-    const sweepBeam = new Mesh(
-      sweepGeo,
-      track(new MeshBasicMaterial({ color: 0x3ddc97, transparent: true, opacity: 0.78, side: DoubleSide })),
+    // Bottom Anodized Cartridge Module ("34 TỈNH · 2026")
+    const cartGeo = new ExtrudeGeometry(roundedRectShape(1.18, 0.36, 0.10), {
+      depth: 0.16,
+      bevelEnabled: true,
+      bevelSegments: 3,
+      bevelSize: 0.02,
+      bevelThickness: 0.02,
+    });
+    cartGeo.rotateX(Math.PI / 2);
+    const cartMesh = new Mesh(
+      cartGeo,
+      new MeshPhysicalMaterial({ color: 0xd14358, roughness: 0.38, metalness: 0.18, clearcoat: 0.35 }),
     );
-    radarGroup.add(sweepBeam);
+    cartMesh.position.set(0.32, -0.02, 1.94);
+    cartMesh.castShadow = true;
+    deckGroup.add(cartMesh);
 
-    // 3 Đường biểu đồ 3D (P90 Tím · Trung vị Ngọc bích · P10 Vàng)
-    const makeTrendTube = (pts: [number, number, number][], color: number, radius: number) => {
-      const curve = new CatmullRomCurve3(pts.map(([x, y, z]) => new Vector3(x, y, z)));
-      const tubeGeo = track(new TubeGeometry(curve, 44, radius, 8, false));
-      const tubeMat = track(
-        new MeshStandardMaterial({
-          color,
-          emissive: color,
-          emissiveIntensity: 0.65,
-          roughness: 0.25,
-          metalness: 0.2,
-        }),
-      );
-      return new Mesh(tubeGeo, tubeMat);
-    };
-
-    const p90Tube = makeTrendTube(
-      [
-        [-1.25, 0.42, -0.55],
-        [-0.7, 0.58, -0.35],
-        [-0.15, 0.48, -0.15],
-        [0.45, 0.76, 0.05],
-        [0.95, 0.68, 0.22],
-        [1.28, 0.94, 0.36],
-      ],
-      0xb8a3d1,
-      0.022,
-    );
-    const medTube = makeTrendTube(
-      [
-        [-1.25, 0.26, -0.32],
-        [-0.7, 0.34, -0.12],
-        [-0.15, 0.31, 0.05],
-        [0.45, 0.46, 0.22],
-        [0.95, 0.52, 0.38],
-        [1.28, 0.64, 0.52],
-      ],
-      0x3ddc97,
-      0.032,
-    );
-    const p10Tube = makeTrendTube(
-      [
-        [-1.25, 0.14, -0.05],
-        [-0.7, 0.17, 0.12],
-        [-0.15, 0.16, 0.28],
-        [0.45, 0.21, 0.44],
-        [0.95, 0.24, 0.58],
-        [1.28, 0.29, 0.72],
-      ],
-      0xe8b44a,
-      0.02,
-    );
-    priceGroup.add(p90Tube, medTube, p10Tube);
-
-    // 4 thanh trụ góc bằng vàng champagne nối xuyên 3 lớp kính
-    const rodGroup = new Group();
-    root.add(rodGroup);
-    const rodGeo = track(new CylinderGeometry(0.02, 0.02, 1, 12));
-    const rodMat = track(
-      new MeshStandardMaterial({ color: 0xe8b44a, metalness: 0.85, roughness: 0.22, emissive: 0x6b4c10, emissiveIntensity: 0.2 }),
-    );
-    const rods: Mesh[] = [];
-    const offsetCorner = S / 2 - 0.14;
-    for (const [cx, cz] of [
-      [-offsetCorner, -offsetCorner],
-      [offsetCorner, -offsetCorner],
-      [offsetCorner, offsetCorner],
-      [-offsetCorner, offsetCorner],
+    // 4 Corner Machined Rivets
+    const rivetGeo = new CylinderGeometry(0.055, 0.055, 0.03, 18);
+    const rivetMat = new MeshStandardMaterial({ color: 0x9aa2a9, metalness: 0.92, roughness: 0.2 });
+    for (const [rx, rz] of [
+      [-2.34, -1.54],
+      [2.34, -1.54],
+      [-2.34, 1.54],
+      [2.34, 1.54],
     ]) {
-      const rod = new Mesh(rodGeo, rodMat);
-      rod.position.set(cx, 1.0, cz);
-      rodGroup.add(rod);
-      rods.push(rod);
+      const rv = new Mesh(rivetGeo, rivetMat);
+      rv.position.set(rx, 0.125, rz);
+      deckGroup.add(rv);
     }
 
-    // Hạt bụi sao vàng/ngọc bích siêu nhẹ xung quanh mô hình
-    const starCount = 70;
-    const starPos = new Float32Array(starCount * 3);
-    for (let i = 0; i < starCount; i += 1) {
-      starPos[i * 3] = (Math.random() - 0.5) * 6.5;
-      starPos[i * 3 + 1] = Math.random() * 3.8 - 0.2;
-      starPos[i * 3 + 2] = (Math.random() - 0.5) * 6.5;
-    }
-    const starGeo = track(new BufferGeometry());
-    starGeo.setAttribute('position', new BufferAttribute(starPos, 3));
-    const stars = new Points(
-      starGeo,
-      track(
-        new PointsMaterial({
-          color: new Color(0x9be7c7),
-          size: 0.045,
-          transparent: true,
-          opacity: 0.5,
-          blending: AdditiveBlending,
+    // =========================================================================
+    // LAYER 1: FLOATING CLEARCOAT GLASS SATELLITE / CADASTRAL PLATE
+    // =========================================================================
+    const layer1 = new Group();
+    layer1.position.set(-0.56, 0.42, -0.30);
+    root.add(layer1);
+
+    const glassPlate = new Mesh(
+      new BoxGeometry(3.42, 0.035, 2.08),
+      new MeshPhysicalMaterial({
+        color: 0x1a5e44,
+        transparent: true,
+        opacity: 0.24,
+        roughness: 0.06,
+        metalness: 0.05,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.04,
+      }),
+    );
+    layer1.add(glassPlate);
+
+    const plateEdge = new LineSegments(
+      new EdgesGeometry(new BoxGeometry(3.42, 0.036, 2.08)),
+      new LineBasicMaterial({ color: 0xf5c85e, transparent: true, opacity: 0.65 }),
+    );
+    layer1.add(plateEdge);
+
+    // =========================================================================
+    // LAYER 2: 12 CHAMFERED TACTILE 3D ZONING PARCEL BLOCKS + LASER SCANNER
+    // =========================================================================
+    const layer2 = new Group();
+    layer2.position.set(-0.56, 0.85, -0.30);
+    root.add(layer2);
+
+    const parcelSpecs: { x: number; z: number; w: number; d: number; h: number; color: number }[] = [
+      { x: -1.16, z: -0.52, w: 0.64, d: 0.54, h: 0.28, color: 0xf06a5c }, // ODT
+      { x: -0.38, z: -0.52, w: 0.72, d: 0.56, h: 0.42, color: 0xf5c85e }, // ODT Prime
+      { x: 0.44, z: -0.54, w: 0.68, d: 0.52, h: 0.32, color: 0x3ddc97 },  // CLN
+      { x: 1.18, z: -0.52, w: 0.58, d: 0.54, h: 0.36, color: 0x9b72f2 },  // TMD
+      { x: -1.12, z: 0.12, w: 0.68, d: 0.48, h: 0.24, color: 0x3ddc97 },
+      { x: -0.34, z: 0.14, w: 0.76, d: 0.52, h: 0.48, color: 0xf2a74b },  // Center Hero Parcel
+      { x: 0.48, z: 0.12, w: 0.66, d: 0.48, h: 0.26, color: 0xf06a5c },
+      { x: 1.16, z: 0.14, w: 0.56, d: 0.50, h: 0.22, color: 0x99de4c },
+      { x: -0.76, z: 0.68, w: 0.84, d: 0.38, h: 0.20, color: 0x9b72f2 },
+      { x: 0.20, z: 0.68, w: 0.88, d: 0.38, h: 0.30, color: 0xf5c85e },
+      { x: 1.06, z: 0.68, w: 0.62, d: 0.38, h: 0.22, color: 0x3ddc97 },
+    ];
+
+    const parcelMeshes: Mesh[] = [];
+    for (const ps of parcelSpecs) {
+      const pGeo = new ExtrudeGeometry(roundedRectShape(ps.w, ps.d, 0.08), {
+        depth: ps.h,
+        bevelEnabled: true,
+        bevelSegments: 4,
+        bevelSize: 0.025,
+        bevelThickness: 0.025,
+      });
+      pGeo.rotateX(-Math.PI / 2);
+      const pm = new Mesh(
+        pGeo,
+        new MeshPhysicalMaterial({
+          color: ps.color,
+          roughness: 0.34,
+          metalness: 0.10,
+          clearcoat: 0.48,
+          clearcoatRoughness: 0.16,
         }),
+      );
+      pm.position.set(ps.x, 0, ps.z);
+      pm.castShadow = true;
+      pm.receiveShadow = true;
+      layer2.add(pm);
+      parcelMeshes.push(pm);
+    }
+
+    // Precision Laser Survey Scan Bar
+    const scanBar = new Mesh(
+      new BoxGeometry(3.38, 0.024, 0.045),
+      new MeshBasicMaterial({ color: 0x5cf5b2, transparent: true, opacity: 0.88 }),
+    );
+    scanBar.position.set(0, 0.35, 0);
+    layer2.add(scanBar);
+
+    // =========================================================================
+    // LAYER 3: 3D SCULPTED PRICE RIBBONS (P90 / TRUNG VỊ / P10) + TARGET PIN
+    // =========================================================================
+    const layer3 = new Group();
+    layer3.position.set(-0.56, 1.55, -0.30);
+    root.add(layer3);
+
+    const makeRibbon = (pts: [number, number, number][], color: number, radius: number) => {
+      const curve = new CatmullRomCurve3(pts.map(([x, y, z]) => new Vector3(x, y, z)));
+      const tube = new Mesh(
+        new TubeGeometry(curve, 64, radius, 14, false),
+        new MeshPhysicalMaterial({
+          color,
+          roughness: 0.18,
+          metalness: 0.22,
+          clearcoat: 0.9,
+          emissive: new Color(color),
+          emissiveIntensity: 0.25,
+        }),
+      );
+      tube.castShadow = true;
+      return tube;
+    };
+
+    layer3.add(
+      makeRibbon(
+        [
+          [-1.45, 0.28, -0.45],
+          [-0.75, 0.42, -0.32],
+          [-0.05, 0.56, -0.25],
+          [0.68, 0.64, -0.35],
+          [1.42, 0.78, -0.42],
+        ],
+        0xa882fa,
+        0.042,
       ),
     );
-    root.add(stars);
-
-    // Tương tác rê chuột & kéo xoay mượt
-    let targetRotY = 0;
-    let targetTiltX = 0;
-    let pointerActive = false;
-    let dragStartX = 0;
-    let dragRotOffset = 0;
-
-    const onPointerMove = (e: PointerEvent) => {
-      const rect = container.getBoundingClientRect();
-      const nx = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
-      const ny = (e.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
-      targetTiltX = ny * 0.22;
-      if (pointerActive) {
-        dragRotOffset += (e.clientX - dragStartX) * 0.008;
-        dragStartX = e.clientX;
-      } else {
-        targetRotY = nx * 0.35;
-      }
-    };
-    const onPointerDown = (e: PointerEvent) => {
-      pointerActive = true;
-      dragStartX = e.clientX;
-    };
-    const onPointerUp = () => {
-      pointerActive = false;
-    };
-
-    container.addEventListener('pointermove', onPointerMove);
-    container.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('pointerup', onPointerUp);
-
-    // ResizeObserver & IntersectionObserver (tự dừng render khi cuộn khỏi khung nhìn)
-    let visible = true;
-    const io = new IntersectionObserver(
-      (entries) => {
-        visible = Boolean(entries[0]?.isIntersecting);
-      },
-      { threshold: 0.05 },
+    layer3.add(
+      makeRibbon(
+        [
+          [-1.45, 0.12, 0.02],
+          [-0.75, 0.24, 0.08],
+          [-0.05, 0.34, 0.04],
+          [0.68, 0.44, 0.06],
+          [1.42, 0.56, 0.0],
+        ],
+        0x3ddc97,
+        0.052,
+      ),
     );
-    io.observe(container);
+    layer3.add(
+      makeRibbon(
+        [
+          [-1.45, -0.04, 0.48],
+          [-0.75, 0.04, 0.44],
+          [-0.05, 0.12, 0.48],
+          [0.68, 0.18, 0.42],
+          [1.42, 0.26, 0.46],
+        ],
+        0xf5c85e,
+        0.038,
+      ),
+    );
 
-    const ro = new ResizeObserver(() => {
-      const w = container.clientWidth;
-      const h = container.clientHeight;
-      if (w > 0 && h > 0) {
-        camera.aspect = w / h;
-        camera.updateProjectionMatrix();
-        renderer.setSize(w, h);
-      }
-    });
-    ro.observe(container);
+    // Floating Precision 3D Survey Pin + Radar Ring
+    const pinGroup = new Group();
+    pinGroup.position.set(-0.34, 0.34, 0.14);
+    layer3.add(pinGroup);
 
-    // Trạng thái nội suy mượt
-    let satY = 0.52;
-    let zoneY = 1.18;
-    let priceY = 1.92;
-    let curRotY = 0.25;
-    let curTiltX = 0;
-    let elapsed = 0;
-    let lastTime = performance.now();
-    let lastPhaseLabel = '';
-    let rafId = 0;
+    const pinHead = new Mesh(
+      new SphereGeometry(0.16, 28, 28),
+      new MeshPhysicalMaterial({
+        color: 0xf5c85e,
+        metalness: 0.85,
+        roughness: 0.16,
+        clearcoat: 1.0,
+      }),
+    );
+    pinHead.position.y = 0.22;
+    pinHead.castShadow = true;
+    pinGroup.add(pinHead);
 
-    const animate = (now: number) => {
-      rafId = requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
-      lastTime = now;
+    const pinStem = new Mesh(
+      new CylinderGeometry(0.025, 0.008, 0.28, 16),
+      new MeshStandardMaterial({ color: 0xe8b44a, metalness: 0.9, roughness: 0.2 }),
+    );
+    pinStem.position.y = 0.04;
+    pinGroup.add(pinStem);
 
-      if (!visible) return;
-      if (playingRef.current && !reducedMotion) elapsed += dt;
+    const radarRing = new Mesh(
+      new RingGeometry(0.24, 0.30, 48),
+      new MeshBasicMaterial({ color: 0x3ddc97, side: DoubleSide, transparent: true, opacity: 0.8 }),
+    );
+    radarRing.rotation.x = -Math.PI / 2;
+    radarRing.position.y = -0.10;
+    pinGroup.add(radarRing);
 
-      // Xác định chiều cao mục tiêu cho 3 tầng kính theo chế độ (auto loop 12s hoặc người dùng chọn)
+    // =========================================================================
+    // INTERACTIVE DRAG-TO-ORBIT WITH SPRING DAMPING
+    // =========================================================================
+    let dragging = false;
+    let lastX = 0;
+    let lastY = 0;
+    let targetRotY = -0.22;
+    let targetRotX = 0.06;
+    let curRotY = targetRotY;
+    let curRotX = targetRotX;
+
+    const onDown = (e: PointerEvent) => {
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      renderer.domElement.setPointerCapture(e.pointerId);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      targetRotY = Math.max(-1.1, Math.min(1.1, targetRotY + dx * 0.0075));
+      targetRotX = Math.max(-0.42, Math.min(0.45, targetRotX + dy * 0.0055));
+    };
+    const onUp = () => {
+      dragging = false;
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onDown);
+    renderer.domElement.addEventListener('pointermove', onMove);
+    renderer.domElement.addEventListener('pointerup', onUp);
+    renderer.domElement.addEventListener('pointercancel', onUp);
+
+    const onResize = () => {
+      const s = getSize();
+      camera.aspect = s.w / s.h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(s.w, s.h);
+    };
+    const ro = new ResizeObserver(onResize);
+    ro.observe(el);
+
+    // Animation loop
+    let raf = 0;
+    let t = 0;
+    let lastTs = performance.now();
+    let lastLabel = '';
+
+    const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      if (playingRef.current) t += dt;
+
+      // Sync theme PBR chassis & shadow seamlessly without remounting WebGL
+      const lightNow = lightRef.current;
+      const targetBodyColor = lightNow ? 0xd5d7dd : 0x26312d;
+      const targetTrimColor = lightNow ? 0x2e4a62 : 0xd4a442;
+      chassisMat.color.lerp(new Color(targetBodyColor), 0.08);
+      accentTrimMat.color.lerp(new Color(targetTrimColor), 0.08);
+      (shadowPlane.material as ShadowMaterial).opacity = lerp(
+        (shadowPlane.material as ShadowMaterial).opacity,
+        lightNow ? 0.19 : 0.38,
+        0.08,
+      );
+
+      // Compute layer spacing by active mode
+      let y1 = 0.42;
+      let y2 = 0.85;
+      let y3 = 1.62;
+      let label = 'Thiết bị PBR 3D · Vệ tinh · Quy hoạch · Giá';
+
       const m = modeRef.current;
-      let tSat = 0.54;
-      let tZone = 1.24;
-      let tPrice = 2.02;
-      let phaseLabel = 'Vệ tinh · Quy hoạch · Lịch sử giá';
-
-      if (m === 'stacked') {
-        tSat = 0.34;
-        tZone = 0.68;
-        tPrice = 1.14;
-        phaseLabel = 'Chồng khớp 3 lớp tại đúng 1 toạ độ';
+      if (m === 'auto') {
+        const cycle = t % 12;
+        if (cycle < 3.5) {
+          y1 = 0.24;
+          y2 = 0.36;
+          y3 = 1.05;
+          label = 'Chồng khớp · Dữ liệu địa chính 34 tỉnh';
+        } else if (cycle < 7.5) {
+          y1 = 0.56;
+          y2 = 1.12;
+          y3 = 1.98;
+          label = 'Tách 3 lớp · Vệ tinh → Quy hoạch → Sóng giá';
+        } else {
+          y1 = 0.36;
+          y2 = 0.82;
+          y3 = 1.72;
+          label = 'Biên độ 3 đường · P90 / Trung vị / P10';
+        }
+      } else if (m === 'stacked') {
+        y1 = 0.22;
+        y2 = 0.34;
+        y3 = 0.98;
+        label = 'Chồng khớp trực tiếp trên thiết bị địa chính';
       } else if (m === 'exploded') {
-        tSat = 0.62;
-        tZone = 1.48;
-        tPrice = 2.38;
-        phaseLabel = 'Tách lớp 3D · Quan sát từng tầng dữ liệu';
+        y1 = 0.62;
+        y2 = 1.24;
+        y3 = 2.12;
+        label = 'Tách 3 lớp kiến trúc dữ liệu 3D PBR';
       } else if (m === 'satellite') {
-        tSat = 0.72;
-        tZone = 1.72;
-        tPrice = 2.52;
-        phaseLabel = 'Lớp 1 · Nền Google Vệ tinh & Lưới đường phố';
+        y1 = 0.48;
+        y2 = 1.55;
+        y3 = 2.35;
+        label = 'Lớp 1 · Nền vệ tinh & lưới giao thông';
       } else if (m === 'zoning') {
-        tSat = 0.42;
-        tZone = 1.32;
-        tPrice = 2.42;
-        phaseLabel = 'Lớp 2 · 5.070 lớp Quy hoạch & Thửa ODT/ONT/CLN';
+        y1 = 0.34;
+        y2 = 0.82;
+        y3 = 2.25;
+        label = 'Lớp 2 · 5.070 lớp quy hoạch & 32,8M thửa đất';
       } else if (m === 'price') {
-        tSat = 0.38;
-        tZone = 0.96;
-        tPrice = 1.96;
-        phaseLabel = 'Lớp 3 · Biểu đồ biên độ 3 đường & Radar định giá';
-      } else {
-        // Auto loop 12 giây: hít thở mượt giữa Chồng khớp -> Tách lớp -> Quét quy hoạch -> Radar giá
-        const cycle = (elapsed % 12) / 12;
-        const spread = 0.5 - 0.5 * Math.cos(cycle * Math.PI * 2); // 0 -> 1 -> 0
-        tSat = 0.36 + spread * 0.24;
-        tZone = 0.78 + spread * 0.66;
-        tPrice = 1.34 + spread * 0.96;
-        if (cycle < 0.28) phaseLabel = 'Lớp 1 · Nền Google Vệ tinh & Toạ độ VN-2000';
-        else if (cycle < 0.62) phaseLabel = 'Lớp 2 · Quét 5.070 lớp Quy hoạch sử dụng đất';
-        else phaseLabel = 'Lớp 3 · Biểu đồ biên độ P10–Trung vị–P90';
+        y1 = 0.26;
+        y2 = 0.56;
+        y3 = 1.38;
+        label = 'Lớp 3 · Biểu đồ 3 đường (P90 · Trung vị · P10)';
       }
 
-      if (phaseLabel !== lastPhaseLabel) {
-        lastPhaseLabel = phaseLabel;
-        setActivePhase(phaseLabel);
+      if (label !== lastLabel) {
+        lastLabel = label;
+        setActivePhase(label);
       }
 
-      const lerp = 1 - Math.exp(-5.5 * dt);
-      satY += (tSat - satY) * lerp;
-      zoneY += (tZone - zoneY) * lerp;
-      priceY += (tPrice - priceY) * lerp;
+      layer1.position.y = lerp(layer1.position.y, y1, 0.09);
+      layer2.position.y = lerp(layer2.position.y, y2, 0.09);
+      layer3.position.y = lerp(layer3.position.y, y3, 0.09);
 
-      satGroup.position.y = satY;
-      zoneGroup.position.y = zoneY;
-      priceGroup.position.y = priceY;
-
-      // Co giãn 4 trụ vàng theo đúng chiều cao tầng kính trên cùng
-      const rodH = priceY + 0.14;
-      for (const r of rods) {
-        r.scale.y = rodH;
-        r.position.y = rodH / 2 - 0.04;
-      }
-
-      // Chuyển động hạt dữ liệu dọc trục đường (Layer 1)
-      for (const mv of movers) {
-        const u = (mv.offset + elapsed * mv.speed) % 1;
-        roadCurves[mv.curveIdx].getPointAt(u, mv.mesh.position);
-        mv.mesh.position.y = 0.055;
-      }
-
-      // Tia quét địa chính + hiệu ứng sáng từng thửa đất khi tia đi qua (Layer 2)
-      const scanX = Math.sin(elapsed * 0.85) * (S * 0.44);
-      scanBar.position.x = scanX;
-      for (const p of parcels) {
-        const dist = Math.abs(p.cx - scanX);
-        const boost = Math.max(0, 1 - dist / 0.55);
-        p.mat.emissiveIntensity = p.baseEmissive + boost * 0.65;
-        p.mesh.position.y = p.baseY + boost * 0.055;
-      }
-
-      // Xoay kim radar định giá & ánh sáng nhịp thở (Layer 3)
-      sweepBeam.rotation.y = -elapsed * 1.15;
-      p90Tube.position.y = Math.sin(elapsed * 1.4) * 0.018;
-      medTube.position.y = Math.sin(elapsed * 1.4 + 0.8) * 0.022;
-      p10Tube.position.y = Math.sin(elapsed * 1.4 + 1.6) * 0.015;
-      stars.rotation.y = elapsed * 0.06;
-
-      // Xoay nhẹ toàn bộ mô hình theo quỹ đạo + tương tác chuột
-      const autoYaw = Math.sin(elapsed * 0.34) * 0.32 + elapsed * 0.1;
-      const desiredY = autoYaw + targetRotY + dragRotOffset;
-      curRotY += (desiredY - curRotY) * (1 - Math.exp(-4 * dt));
-      curTiltX += (targetTiltX - curTiltX) * (1 - Math.exp(-4 * dt));
+      // Gentle idle showcase rotation + spring damping
+      const autoSpin = !dragging && playingRef.current ? Math.sin(t * 0.48) * 0.24 : 0;
+      curRotY = lerp(curRotY, targetRotY + autoSpin, 0.08);
+      curRotX = lerp(curRotX, targetRotX + Math.sin(t * 0.65) * 0.03, 0.08);
       root.rotation.y = curRotY;
-      root.rotation.x = curTiltX;
+      root.rotation.x = curRotX;
+      root.position.y = Math.sin(t * 1.1) * 0.06;
+
+      // Tactile micro-animations: rotary dial spin, pill key press pulse, laser sweep, pin bob
+      dialGroup.rotation.y = Math.sin(t * 0.9) * 0.45;
+      sideWheel.rotation.x = t * 0.7;
+      pillKeys.forEach((pk, idx) => {
+        const pulse = Math.max(0, Math.sin(t * 2.2 - idx * 1.4));
+        pk.position.y = 0.21 - pulse * 0.035;
+      });
+      scanBar.position.z = Math.sin(t * 1.35) * 0.92;
+      pinGroup.position.y = 0.34 + Math.sin(t * 2.4) * 0.07;
+      const ringScale = 0.85 + ((t * 0.9) % 1) * 0.65;
+      radarRing.scale.set(ringScale, ringScale, 1);
+      (radarRing.material as MeshBasicMaterial).opacity = Math.max(0.05, 0.85 - ((t * 0.9) % 1) * 0.8);
+
+      parcelMeshes.forEach((pm, idx) => {
+        pm.scale.y = 0.92 + Math.sin(t * 1.8 + idx * 0.5) * 0.08;
+      });
 
       renderer.render(scene, camera);
     };
 
-    rafId = requestAnimationFrame(animate);
+    raf = requestAnimationFrame(tick);
 
     return () => {
-      cancelAnimationFrame(rafId);
-      io.disconnect();
+      cancelAnimationFrame(raf);
       ro.disconnect();
-      container.removeEventListener('pointermove', onPointerMove);
-      container.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('pointerup', onPointerUp);
-      disposables.forEach((d) => d.dispose());
+      renderer.domElement.removeEventListener('pointerdown', onDown);
+      renderer.domElement.removeEventListener('pointermove', onMove);
+      renderer.domElement.removeEventListener('pointerup', onUp);
+      renderer.domElement.removeEventListener('pointercancel', onUp);
+      brushedTex.dispose();
+      knurlTex.dispose();
+      oledTex.dispose();
+      ledTex.dispose();
+      dialTex.dispose();
+      envRT.dispose();
+      pmrem.dispose();
       renderer.dispose();
     };
   }, []);
 
-  if (webglFailed) {
-    return (
-      <div className="relative flex-1 min-h-[340px] bg-black/40">
-        <img src="/assets/landing-zoning-layers.jpg" alt="Kiến trúc dữ liệu địa chính 3 lớp" className="w-full h-full object-cover" />
-      </div>
-    );
-  }
+  const MODES: { key: LayerMode; label: string }[] = [
+    { key: 'auto', label: 'Tự động' },
+    { key: 'exploded', label: 'Tách 3 lớp' },
+    { key: 'stacked', label: 'Chồng khớp' },
+    { key: 'satellite', label: 'Vệ tinh' },
+    { key: 'zoning', label: 'Quy hoạch' },
+    { key: 'price', label: 'Lịch sử giá' },
+  ];
 
   return (
-    <div className="relative flex-1 min-h-[320px] sm:min-h-[420px] overflow-hidden bg-[radial-gradient(circle_at_50%_38%,rgba(22,60,44,0.48),rgba(6,12,9,0.96)_76%)]">
-      {/* Canvas Three.js 3D */}
-      <div ref={mountRef} className="absolute inset-0 cursor-grab active:cursor-grabbing" aria-label="Mô hình 3D Three.js 3 lớp dữ liệu địa chính" />
-
-      {/* Header nổi góc trên */}
-      <div className="pointer-events-none absolute top-3.5 left-3.5 right-3.5 flex flex-wrap items-center justify-between gap-2 z-10">
-        <span className="chip chip-gold backdrop-blur-md">
-          <Sparkles className="w-3 h-3" aria-hidden /> 3D Three.js · Kéo xoay để xem
+    <div
+      className="relative rounded-2xl overflow-hidden border transition-colors duration-300"
+      style={{
+        borderColor: isLight ? 'rgba(15, 28, 22, 0.12)' : 'rgba(232, 180, 74, 0.25)',
+        background: isLight
+          ? 'radial-gradient(circle at 50% 32%, #F5F4F8 0%, #DFDFE6 68%, #CFD0D8 100%)'
+          : 'radial-gradient(circle at 50% 30%, #132720 0%, #09130F 65%, #050A08 100%)',
+        boxShadow: isLight
+          ? '0 22px 48px -28px rgba(15, 28, 22, 0.24), inset 0 1px 0 rgba(255,255,255,0.85)'
+          : '0 26px 64px -32px rgba(0, 0, 0, 0.96), inset 0 1px 0 rgba(255,255,255,0.06)',
+      }}
+    >
+      {/* Header badge overlay */}
+      <div className="absolute top-3 left-3 right-3 z-10 flex items-center justify-between gap-2 pointer-events-none">
+        <span
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold backdrop-blur-md border"
+          style={{
+            background: isLight ? 'rgba(255,255,255,0.78)' : 'rgba(7,15,12,0.72)',
+            borderColor: isLight ? 'rgba(15,28,22,0.12)' : 'rgba(232,180,74,0.34)',
+            color: isLight ? '#182A22' : '#F5CE7A',
+          }}
+        >
+          <Sparkles className="w-3 h-3" /> 3D PBR Studio · Kéo xoay để xem
         </span>
         <button
           type="button"
           onClick={() => setPlaying((p) => !p)}
-          className="pointer-events-auto chip backdrop-blur-md hover:border-gold-400/40"
-          title={playing ? 'Tạm dừng chuyển động' : 'Tiếp tục chuyển động'}
+          className="pointer-events-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold backdrop-blur-md border transition-transform active:scale-95"
+          style={{
+            background: isLight ? 'rgba(255,255,255,0.82)' : 'rgba(7,15,12,0.75)',
+            borderColor: isLight ? 'rgba(15,28,22,0.14)' : 'rgba(255,255,255,0.14)',
+            color: isLight ? '#16251E' : '#DCE7E1',
+          }}
         >
-          {playing ? <Pause className="w-3 h-3 text-gold-400" /> : <Play className="w-3 h-3 text-jade-400" />}
+          {playing ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
           {playing ? 'Đang chạy 3D' : 'Tạm dừng'}
         </button>
       </div>
 
-      {/* Thanh điều khiển tách lớp / chọn tầng ở chân khung */}
-      <div
-        className="absolute inset-x-0 bottom-0 p-3.5 pt-10 z-10 flex flex-col gap-2"
-        style={{ background: 'linear-gradient(180deg, transparent, rgba(7,13,10,0.94) 55%)' }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-gold-300 font-medium" style={{ fontSize: '12px' }}>
-            <Layers className="w-3.5 h-3.5 text-jade-400 shrink-0" />
-            {activePhase}
-          </span>
+      {/* 3D WebGL Canvas Stage */}
+      {webglFailed ? (
+        <div className="h-[310px] sm:h-[360px] flex items-center justify-center p-6 text-center text-sm text-mist-400">
+          Trình duyệt chưa hỗ trợ WebGL 3D. Vui lòng bật tăng tốc phần cứng để xem mô hình tương tác.
         </div>
+      ) : (
+        <div
+          ref={mountRef}
+          className="w-full h-[310px] sm:h-[370px] cursor-grab active:cursor-grabbing select-none touch-none"
+          aria-label="Mô hình thiết bị định giá địa chính 3D PBR tương tác"
+        />
+      )}
 
-        <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap gap-1.5 pb-0.5 sm:pb-0">
-          {(
-            [
-              ['auto', 'Tự động'],
-              ['exploded', 'Tách 3 lớp'],
-              ['stacked', 'Chồng khớp'],
-              ['satellite', 'Vệ tinh'],
-              ['zoning', 'Quy hoạch'],
-              ['price', 'Lịch sử giá'],
-            ] as [LayerMode, string][]
-          ).map(([k, lbl]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setMode(k)}
-              className={`chip shrink-0 !py-1 !px-2.5 text-[11px] ${mode === k ? 'chip-gold' : 'bg-black/40 hover:bg-white/10'}`}
-            >
-              {lbl}
-            </button>
-          ))}
+      {/* Footer status & mode switcher */}
+      <div
+        className="px-3.5 py-2.5 border-t backdrop-blur-md space-y-2"
+        style={{
+          background: isLight ? 'rgba(255, 255, 255, 0.78)' : 'rgba(6, 12, 9, 0.82)',
+          borderColor: isLight ? 'rgba(15, 28, 22, 0.09)' : 'rgba(255, 255, 255, 0.08)',
+        }}
+      >
+        <div className="flex items-center gap-1.5 text-[11.5px] font-semibold" style={{ color: isLight ? '#0B7A4B' : '#6BE8B2' }}>
+          <Layers className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">{activePhase}</span>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {MODES.map((it) => {
+            const active = mode === it.key;
+            return (
+              <button
+                key={it.key}
+                type="button"
+                onClick={() => setMode(it.key)}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all border"
+                style={{
+                  background: active
+                    ? isLight
+                      ? '#10221A'
+                      : 'rgba(232, 180, 74, 0.2)'
+                    : isLight
+                      ? 'rgba(15, 28, 22, 0.05)'
+                      : 'rgba(255, 255, 255, 0.05)',
+                  borderColor: active
+                    ? isLight
+                      ? '#10221A'
+                      : 'rgba(232, 180, 74, 0.5)'
+                    : isLight
+                      ? 'rgba(15, 28, 22, 0.10)'
+                      : 'rgba(255, 255, 255, 0.09)',
+                  color: active ? (isLight ? '#FFFFFF' : '#F5CE7A') : isLight ? '#384D42' : '#98AFA4',
+                }}
+              >
+                {it.label}
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>

@@ -35,6 +35,7 @@ export default function HeroParallaxStage({ children }: { children: ReactNode })
   return (
     <section
       ref={stageRef}
+      data-hero-dark="true"
       onPointerMove={onMove}
       onPointerLeave={onLeave}
       className="hero-panel p-6 sm:p-9 lg:p-11"

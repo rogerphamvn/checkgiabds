@@ -40,6 +40,7 @@ export default function EditorialHeroBanner({ imageSrc, title, subtitle, right, 
   return (
     <section
       ref={boxRef}
+      data-hero-dark="true"
       onPointerMove={onMove}
       onPointerLeave={onLeave}
       className="hero-panel p-5 sm:p-7 min-h-[196px] sm:min-h-[220px]"

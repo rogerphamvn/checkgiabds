@@ -47,6 +47,7 @@ export default function LandingShowcase({
     <div className="space-y-8 pb-8">
       {/* 1. HERO FULL-BLEED NANO BANANA 3 + 2.5D PARALLAX */}
       <section
+        data-hero-dark="true"
         className="relative rounded-[22px] sm:rounded-[28px] overflow-hidden border border-gold-400/25 shadow-2xl"
         style={{ minHeight: 'min(70vh, 600px)' }}
         onMouseMove={(e) => {
@@ -137,9 +138,9 @@ export default function LandingShowcase({
           {/* 4 chỉ số kho dữ liệu thật */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2">
             {[
-              { lbl: 'Tin rao bán thật', val: `${(totalListings || 66545).toLocaleString('vi-VN')}+`, sub: 'tách Đất ở / Nhà phố / Căn hộ / CLN', tone: 'text-gold-400' },
+              { lbl: 'Tin rao bán thật', val: `${(totalListings || 110765).toLocaleString('vi-VN')}+`, sub: 'tách Đất ở / Nhà phố / Căn hộ / CLN', tone: 'text-gold-400' },
               { lbl: 'Đoạn đường công bố', val: `${(totalLandPrices || 573821).toLocaleString('vi-VN')}`, sub: '34/34 tỉnh · quyết định thật', tone: 'text-jade-400' },
-              { lbl: 'Lớp bản đồ quy hoạch', val: '3.675', sub: 'phủ trực tiếp Google Vệ tinh', tone: 'text-mist-50' },
+              { lbl: 'Lớp bản đồ quy hoạch', val: '5.070', sub: 'phủ trực tiếp Google Vệ tinh', tone: 'text-mist-50' },
               { lbl: 'Phủ sóng toàn quốc', val: '34 / 34', sub: 'tỉnh/thành mới & 63 tỉnh cũ', tone: 'text-gold-300' },
             ].map((s) => (
               <div

@@ -86,7 +86,7 @@ export default function MemberGate({ feature }: { feature: GateFeature }) {
   const info = META[feature];
 
   return (
-    <div className="relative rounded-2xl sm:rounded-[26px] overflow-hidden border border-gold-400/25 shadow-2xl min-h-[min(70vh,540px)] flex items-center justify-center p-3 sm:p-8">
+    <div data-hero-dark="true" className="relative rounded-2xl sm:rounded-[26px] overflow-hidden border border-gold-400/25 shadow-2xl min-h-[min(70vh,540px)] flex items-center justify-center p-3 sm:p-8">
       {info.previewImg && (
         <img
           src={info.previewImg}

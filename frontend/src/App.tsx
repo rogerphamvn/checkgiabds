@@ -1,9 +1,10 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Compass, Map, Database, Bot, Settings as Cog, LogOut, BarChart3, Layers, Building2, Landmark, ShieldCheck, Sparkles, LogIn, User, Newspaper, Activity, History, Zap, Lock } from 'lucide-react';
+import { Compass, Map, Database, Bot, Settings as Cog, LogOut, BarChart3, Layers, Building2, Landmark, ShieldCheck, Sparkles, LogIn, User, Newspaper, Activity, History, Zap, Lock, Sun, Moon } from 'lucide-react';
 import { DataProvider, useStore } from './lib/store';
 import { AdminProvider, useAdmin } from './lib/auth';
 import { QuotaProvider, useQuota } from './lib/quota';
+import { ThemeProvider, useTheme } from './lib/theme';
 import { AdminGate } from './components/AdminGate';
 import MemberGate from './components/MemberGate';
 import { AuthModal } from './components/AuthModal';
@@ -79,6 +80,7 @@ function BrandMark({ size = 36 }: { size?: number }) {
 function Shell() {
   const { user, isSuperAdmin, ready, openAuthModal, logout } = useAdmin();
   const { quota } = useQuota();
+  const { isLight, toggleTheme } = useTheme();
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [legalOpen, setLegalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<LegalTab>('privacy');
@@ -335,7 +337,7 @@ function Shell() {
               title="Nhật ký cập nhật"
             >
               <History className="w-3 h-3 text-gold-400" aria-hidden />
-              <span className="font-mono text-gold-400 font-semibold">v4.3</span>
+              <span className="font-mono text-gold-400 font-semibold">v4.4</span>
             </button>
             <button
               type="button"
@@ -406,6 +408,20 @@ function Shell() {
             )}
             <button
               type="button"
+              onClick={toggleTheme}
+              className="chip !px-2 sm:!px-2.5"
+              title={isLight ? 'Chuyển sang giao diện Tối (Dark Mode)' : 'Chuyển sang giao diện Sáng (Light Mode)'}
+              aria-label={isLight ? 'Chuyển sang chế độ Tối' : 'Chuyển sang chế độ Sáng'}
+            >
+              {isLight ? (
+                <Moon className="w-3.5 h-3.5 text-gold-400 shrink-0" aria-hidden />
+              ) : (
+                <Sun className="w-3.5 h-3.5 text-gold-400 shrink-0" aria-hidden />
+              )}
+              <span className="hidden sm:inline">{isLight ? 'Tối' : 'Sáng'}</span>
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 setChangelogOpen(true);
                 trackEvent('changelog_open', { tab, userRole: roleKey });
@@ -413,7 +429,7 @@ function Shell() {
               className="chip hidden sm:inline-flex"
               title="Xem Nhật ký cập nhật hệ thống (Changelog)"
             >
-              <History className="w-3 h-3 text-gold-400" aria-hidden /> v4.3
+              <History className="w-3 h-3 text-gold-400" aria-hidden /> v4.4
             </button>
             <span className="chip chip-jade chip-dot hidden sm:inline-flex" title="Số tin rao bán thật trong kho">
               <span className="num">{nPosts.toLocaleString('vi-VN')}</span> tin
@@ -494,7 +510,7 @@ function Shell() {
               }}
               className="hover:text-gold-400 font-mono"
             >
-              Changelog v4.3
+              Changelog v4.4
             </button>
           </div>
         </footer>
@@ -544,12 +560,14 @@ function Shell() {
 
 export default function App() {
   return (
-    <AdminProvider>
-      <QuotaProvider>
-        <DataProvider>
-          <Shell />
-        </DataProvider>
-      </QuotaProvider>
-    </AdminProvider>
+    <ThemeProvider>
+      <AdminProvider>
+        <QuotaProvider>
+          <DataProvider>
+            <Shell />
+          </DataProvider>
+        </QuotaProvider>
+      </AdminProvider>
+    </ThemeProvider>
   );
 }

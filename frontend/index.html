@@ -14,7 +14,20 @@
     <meta name="keywords" content="định giá đất, check giá đất, tra cứu bảng giá đất 2026, bảng giá đất công bố 34 tỉnh, xem bản đồ quy hoạch google vệ tinh, tra giá đất theo tọa độ, giá đất thổ cư ODT ONT CLN, checkgiabds" />
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
     <meta name="theme-color" content="#07100D" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('dgd_theme_mode_v1');
+          if (t === 'light' || t === 'dark') {
+            document.documentElement.setAttribute('data-theme', t);
+            document.documentElement.style.colorScheme = t;
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', t === 'light' ? '#F4F3EE' : '#07100D');
+          }
+        } catch (e) {}
+      })();
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta property="og:type" content="website" />
