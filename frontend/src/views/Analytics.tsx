@@ -7,11 +7,14 @@ import {
   Globe,
   Heart,
   Loader2,
+  Mail,
   Monitor,
   RefreshCw,
   Search,
   Share2,
+  ShieldCheck,
   Smartphone,
+  UserCheck,
   Users,
 } from 'lucide-react';
 import { Bar, Empty, Panel, SectionTitle, Stat } from '../components/Panel';
@@ -57,6 +60,42 @@ type AnalyticsResp = {
     total_favorites: number;
     favorite_users: number;
   };
+  users_overview?: {
+    total: number;
+    google_oauth: number;
+    gmail_accounts: number;
+    password_accounts: number;
+    new_in_period: number;
+    daily_signups: { date: string; label: string; total: number; gmail: number }[];
+  };
+  registered_users?: {
+    id: string;
+    email: string;
+    name: string;
+    role: string;
+    auth_provider: 'google' | 'password';
+    is_gmail: boolean;
+    created: string;
+    favorites: number;
+    shares: number;
+    invites: number;
+  }[];
+  share_analytics?: {
+    total_events: number;
+    by_channel: { channel: string; label: string; count: number; share_pct: number }[];
+    by_item: { item: string; count: number; channels: string[] }[];
+    recent: {
+      id: string;
+      channel: string;
+      channel_label: string;
+      shared_item: string;
+      tab: string;
+      tab_label: string;
+      actor: string;
+      user_role: string;
+      created_at: string;
+    }[];
+  };
   referrers: { source: string; count: number; share_pct: number }[];
   devices: { desktop: number; mobile: number; tablet: number };
   cities: { city: string; count: number }[];
@@ -82,6 +121,8 @@ export default function Analytics() {
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [userQuery, setUserQuery] = useState('');
+  const [userFilter, setUserFilter] = useState<'all' | 'gmail' | 'google'>('all');
 
   const load = useCallback(async () => {
     const token = getSession()?.token;
@@ -448,6 +489,256 @@ export default function Analytics() {
           </div>
         )}
       </Panel>
+
+      {/* Quản lý User đăng ký Gmail & Thống kê lượt đăng ký tài khoản */}
+      <Panel>
+        <SectionTitle
+          kicker="Quản trị tài khoản (Super Admin)"
+          title="User đã đăng ký (Google / Gmail) & Thống kê đăng ký mới"
+          right={<UserCheck className="w-4 h-4 text-jade-400" />}
+        />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 mb-4">
+          <div className="panel-flat p-3">
+            <div className="label-xs">Tổng tài khoản</div>
+            <div className="num font-display font-extrabold text-mist-50 text-xl mt-0.5">
+              {(data?.users_overview?.total ?? data?.totals.total_registered_users ?? 0).toLocaleString('vi-VN')}
+            </div>
+            <div className="text-[11px] text-mist-400">toàn hệ thống</div>
+          </div>
+          <div className="panel-flat p-3">
+            <div className="label-xs inline-flex items-center gap-1"><Mail className="w-3 h-3 text-jade-400" /> Tài khoản Gmail</div>
+            <div className="num font-display font-extrabold text-jade-400 text-xl mt-0.5">
+              {(data?.users_overview?.gmail_accounts ?? 0).toLocaleString('vi-VN')}
+            </div>
+            <div className="text-[11px] text-mist-400">
+              {data?.users_overview?.google_oauth ?? 0} đăng nhập Google 1 chạm
+            </div>
+          </div>
+          <div className="panel-flat p-3">
+            <div className="label-xs">Đăng ký mới ({days} ngày)</div>
+            <div className="num font-display font-extrabold text-gold-400 text-xl mt-0.5">
+              +{(data?.users_overview?.new_in_period ?? 0).toLocaleString('vi-VN')}
+            </div>
+            <div className="text-[11px] text-mist-400">tài khoản mới trong kỳ</div>
+          </div>
+          <div className="panel-flat p-3">
+            <div className="label-xs">Đăng ký Email / Mật khẩu</div>
+            <div className="num font-display font-extrabold text-mist-100 text-xl mt-0.5">
+              {(data?.users_overview?.password_accounts ?? 0).toLocaleString('vi-VN')}
+            </div>
+            <div className="text-[11px] text-mist-400">tạo trực tiếp trên web</div>
+          </div>
+        </div>
+
+        {/* Biểu đồ cột mini lượt đăng ký theo từng ngày */}
+        {data?.users_overview?.daily_signups && data.users_overview.daily_signups.length > 0 && (() => {
+          const ds = data.users_overview!.daily_signups;
+          const maxD = Math.max(1, ...ds.map((x) => x.total));
+          return (
+            <div className="panel-flat p-3 mb-4 space-y-2">
+              <div className="flex items-center justify-between text-[11px] text-mist-400">
+                <span>Biểu đồ đăng ký tài khoản theo ngày ({days} ngày gần nhất)</span>
+                <span className="num text-jade-400">Xanh: Gmail · Vàng: Tổng</span>
+              </div>
+              <div className="flex items-end gap-1.5 h-16 pt-2">
+                {ds.map((d) => {
+                  const hPct = d.total > 0 ? Math.max(14, Math.round((d.total / maxD) * 100)) : 4;
+                  return (
+                    <div key={d.date} className="flex-1 flex flex-col items-center gap-1 min-w-0" title={`${d.label}: ${d.total} đăng ký (${d.gmail} Gmail)`}>
+                      <div className="w-full flex items-end justify-center h-11">
+                        <div
+                          className={`w-full max-w-[26px] rounded-t transition-all ${d.total > 0 ? 'bg-jade-400/80' : 'bg-white/[0.06]'}`}
+                          style={{ height: `${hPct}%` }}
+                        />
+                      </div>
+                      <span className="num text-[9.5px] text-mist-500 truncate w-full text-center">
+                        {ds.length <= 10 ? d.label : d.label.slice(0, 2)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Lọc & tìm kiếm user */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ['all', `Tất cả (${data?.registered_users?.length ?? 0})`],
+                ['gmail', `Chỉ Gmail (${data?.users_overview?.gmail_accounts ?? 0})`],
+                ['google', `Google 1 chạm (${data?.users_overview?.google_oauth ?? 0})`],
+              ] as const
+            ).map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setUserFilter(k)}
+                className={`chip !py-1 !px-2.5 text-xs ${userFilter === k ? 'chip-gold' : ''}`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-mist-400 pointer-events-none" />
+            <input
+              type="text"
+              value={userQuery}
+              onChange={(e) => setUserQuery(e.target.value)}
+              placeholder="Tìm email hoặc tên khách…"
+              className="field !min-h-[34px] !py-1 !pl-8 !pr-2.5 !text-xs w-full"
+            />
+          </div>
+        </div>
+
+        {(() => {
+          const q = userQuery.trim().toLowerCase();
+          const list = (data?.registered_users || []).filter((u) => {
+            if (userFilter === 'gmail' && !u.is_gmail) return false;
+            if (userFilter === 'google' && u.auth_provider !== 'google') return false;
+            if (q && !u.email.toLowerCase().includes(q) && !(u.name || '').toLowerCase().includes(q)) return false;
+            return true;
+          });
+          if (!list.length) {
+            return <Empty title="Không có tài khoản khớp bộ lọc" hint="Thử bỏ từ khoá hoặc chọn tab Tất cả." />;
+          }
+          return (
+            <div className="scroller max-h-[340px] overflow-y-auto">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th className="w-8">#</th>
+                    <th>Email / Tên khách</th>
+                    <th>Kênh đăng ký</th>
+                    <th>Vai trò</th>
+                    <th className="text-right">Tương tác (❤️ · Share · Mời)</th>
+                    <th className="text-right">Ngày đăng ký</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.map((u, idx) => (
+                    <tr key={u.id}>
+                      <td className="num text-mist-400 font-semibold">{idx + 1}</td>
+                      <td>
+                        <div className="font-semibold text-mist-100 text-xs sm:text-sm font-mono">{u.email}</div>
+                        {u.name && <div className="text-[11px] text-mist-400">{u.name}</div>}
+                      </td>
+                      <td className="whitespace-nowrap">
+                        {u.auth_provider === 'google' ? (
+                          <span className="chip chip-jade !py-0.5 !px-2 text-[10.5px]">Google 1 chạm</span>
+                        ) : u.is_gmail ? (
+                          <span className="chip chip-gold !py-0.5 !px-2 text-[10.5px]">Gmail</span>
+                        ) : (
+                          <span className="chip !py-0.5 !px-2 text-[10.5px]">Email</span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap">
+                        {u.role === 'super_admin' ? (
+                          <span className="chip chip-gold !py-0.5 !px-2 text-[10.5px] inline-flex items-center gap-1">
+                            <ShieldCheck className="w-3 h-3" /> Super Admin
+                          </span>
+                        ) : (
+                          <span className="text-xs text-mist-400">Thành viên</span>
+                        )}
+                      </td>
+                      <td className="text-right num text-xs whitespace-nowrap">
+                        <span className="text-rose-500 font-semibold">❤️ {u.favorites}</span>
+                        <span className="text-mist-500 mx-1">·</span>
+                        <span className="text-gold-400">{u.shares} share</span>
+                        <span className="text-mist-500 mx-1">·</span>
+                        <span className="text-jade-400">{u.invites} mời</span>
+                      </td>
+                      <td className="text-right num text-[11px] text-mist-400 whitespace-nowrap">
+                        {(u.created || '').slice(0, 16)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        })()}
+      </Panel>
+
+      {/* Theo dõi Chia sẻ chi tiết: Phần nào được Share đi đâu? */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel>
+          <SectionTitle
+            kicker="Đo lường kênh lan truyền"
+            title="Kênh được Share đi đâu & Phần nào hay được Share nhất"
+            right={<Share2 className="w-4 h-4 text-gold-400" />}
+          />
+          {!data?.share_analytics?.total_events ? (
+            <Empty
+              title="Chưa có lượt Share nào được ghi nhận"
+              hint="Khi khách bấm Share Facebook, Zalo hoặc Copy báo cáo (+10 lượt), hệ thống sẽ thống kê rõ kênh đích và nội dung được share tại đây."
+            />
+          ) : (
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <div className="label-xs">Phân bổ theo kênh chia sẻ (Share đi đâu)</div>
+                {data.share_analytics.by_channel.map((ch) => (
+                  <div key={ch.channel} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-mist-100">{ch.label}</span>
+                      <span className="num text-gold-400">
+                        <b>{ch.count}</b> lượt ({ch.share_pct}%)
+                      </span>
+                    </div>
+                    <Bar value={ch.count} max={data.share_analytics!.by_channel[0]?.count || 1} tone="#E8B44A" />
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-white/[0.08]">
+                <div className="label-xs">Phần / Nội dung được Share nhiều nhất</div>
+                {data.share_analytics.by_item.map((it) => (
+                  <div key={it.item} className="panel-flat px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-medium text-mist-100 truncate">{it.item}</div>
+                      <div className="text-[11px] text-mist-400 truncate">Qua: {it.channels.join(', ')}</div>
+                    </div>
+                    <span className="chip chip-jade num shrink-0">{it.count} lượt</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </Panel>
+
+        <Panel>
+          <SectionTitle
+            kicker="Nhật ký chi tiết theo thời gian thực"
+            title="Lịch sử Share (Ai share · Phần nào · Đi đâu)"
+            right={<Gift className="w-4 h-4 text-jade-400" />}
+          />
+          {!data?.share_analytics?.recent?.length ? (
+            <Empty
+              title="Chưa có nhật ký Share"
+              hint="Mọi thao tác Share Facebook / Zalo / Copy link định giá đều tự động ghi vào đây."
+            />
+          ) : (
+            <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+              {data.share_analytics.recent.map((sh) => (
+                <div key={sh.id} className="panel-flat px-3 py-2.5 space-y-1 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="chip chip-gold !py-0 !px-2 text-[10.5px]">{sh.channel_label}</span>
+                    <span className="num text-[10.5px] text-mist-500">{(sh.created_at || '').slice(0, 16)}</span>
+                  </div>
+                  <div className="font-semibold text-mist-100 leading-snug">{sh.shared_item}</div>
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-mist-400">
+                    <span className="truncate">Người share: <b className="text-mist-200 font-mono">{sh.actor}</b></span>
+                    <span className="shrink-0">Mục: {sh.tab_label}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </div>
 
       {/* Nguồn truy cập + Thiết bị + Thành phố */}
       <div className="grid gap-4 md:grid-cols-3">

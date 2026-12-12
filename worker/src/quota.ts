@@ -611,11 +611,15 @@ export async function cleanupOldUsage(env: Env): Promise<void> {
 // VIRAL GROWTH REWARDS: SHARE +10 LƯỢT & INVITE BẠN +10 LƯỢT + FAVORITES ❤️
 // =========================================================================
 
-/** POST /api/rewards/share — Chia sẻ mạng xã hội cộng ngay +10 lượt tra cứu hôm nay (1 lần/ngày) */
+/** POST /api/rewards/share — Chia sẻ mạng xã hội cộng ngay +10 lượt tra cứu hôm nay (1 lần/ngày) + log chi tiết phần được share đi đâu */
 export async function claimShareRewardApi(env: Env, req: Request, user: AuthIdentity): Promise<Response> {
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const channel = String(body.channel || 'social').trim().slice(0, 32);
+  const sharedItem = String(body.shared_item || 'Trang chủ checkgiabds.online').trim().slice(0, 120);
+  const pageTab = String(body.page_tab || 'lookup').trim().slice(0, 40);
+  const sharedUrl = String(body.shared_url || '').trim().slice(0, 180);
   const dateVn = getDateVn();
+  const ts = nowIso();
   const extraHeaders: Record<string, string> = {};
 
   let subjectKey = user ? `u:${user.id}` : '';
@@ -624,6 +628,17 @@ export async function claimShareRewardApi(env: Env, req: Request, user: AuthIden
     subjectKey = `c:${anonId}`;
     if (setCookie) extraHeaders['Set-Cookie'] = setCookie;
   }
+
+  // Luôn ghi nhận sự kiện Share vào analytics_events để Super Admin biết phần nào được share đi đâu
+  try {
+    const targetPayload = JSON.stringify({ channel, item: sharedItem, url: sharedUrl }).slice(0, 240);
+    await env.DB.prepare(
+      `INSERT INTO analytics_events (id, event_type, tab, target, visitor_id, session_id, user_role, device, referrer, country, city, created_at)
+       VALUES (?, 'share_reward', ?, ?, ?, ?, ?, 'web', ?, '', '', ?)`,
+    )
+      .bind(makeId('ev'), pageTab, targetPayload, subjectKey, user?.email || subjectKey, user ? 'user' : 'guest', channel, ts)
+      .run();
+  } catch { /* ignore */ }
 
   const existing = await env.DB.prepare(
     `SELECT id FROM quota_bonuses WHERE subject_key = ? AND date_vn = ? AND bonus_type = 'share_social' LIMIT 1`,
@@ -640,23 +655,13 @@ export async function claimShareRewardApi(env: Env, req: Request, user: AuthIden
     );
   }
 
-  const ts = nowIso();
+  const metaStr = JSON.stringify({ channel, item: sharedItem, tab: pageTab }).slice(0, 220);
   await env.DB.prepare(
     `INSERT INTO quota_bonuses (id, subject_key, date_vn, bonus_type, bonus_amount, meta, created_at)
      VALUES (?, ?, ?, 'share_social', 10, ?, ?)`,
   )
-    .bind(makeId('qb'), subjectKey, dateVn, channel, ts)
+    .bind(makeId('qb'), subjectKey, dateVn, metaStr, ts)
     .run();
-
-  // Ghi nhận vào analytics_events cho Dashboard Super Admin
-  try {
-    await env.DB.prepare(
-      `INSERT INTO analytics_events (id, event_type, tab, target, visitor_id, session_id, user_role, device, referrer, country, city, created_at)
-       VALUES (?, 'share_reward', 'growth', ?, ?, ?, ?, 'web', 'direct', '', '', ?)`,
-    )
-      .bind(makeId('ev'), channel, subjectKey, subjectKey, user ? 'user' : 'guest', ts)
-      .run();
-  } catch { /* ignore */ }
 
   const bonus = await getBonusInfo(env, dateVn, subjectKey);
   return jsonRes(

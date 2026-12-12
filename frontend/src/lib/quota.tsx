@@ -55,7 +55,10 @@ type QuotaCtx = {
   closeRewards: () => void;
   rewardToast: string;
   clearRewardToast: () => void;
-  claimShare: (channel: string) => Promise<{ ok: boolean; added: number; message?: string }>;
+  claimShare: (
+    channel: string,
+    detail?: { shared_item?: string; page_tab?: string; shared_url?: string },
+  ) => Promise<{ ok: boolean; added: number; message?: string }>;
   refreshQuota: () => Promise<void>;
   /** Kiểm tra & tiêu thụ 1 lượt; trả về true nếu được phép, false nếu đụng trần (tự bật Soft Wall) */
   consume: (feature: QuotaFeature, dedupKey?: string) => Promise<boolean>;
@@ -154,7 +157,7 @@ export function QuotaProvider({ children }: { children: ReactNode }) {
   }, [ready, user?.id, refreshQuota]);
 
   const claimShare = useCallback(
-    async (channel: string) => {
+    async (channel: string, detail?: { shared_item?: string; page_tab?: string; shared_url?: string }) => {
       try {
         const token = getSession()?.token;
         const r = await fetch('/api/rewards/share', {
@@ -164,7 +167,12 @@ export function QuotaProvider({ children }: { children: ReactNode }) {
             'Content-Type': 'application/json',
             ...(token ? { Authorization: token } : {}),
           },
-          body: JSON.stringify({ channel }),
+          body: JSON.stringify({
+            channel,
+            shared_item: detail?.shared_item || '',
+            page_tab: detail?.page_tab || '',
+            shared_url: detail?.shared_url || '',
+          }),
         });
         const d = (await r.json().catch(() => ({}))) as { ok?: boolean; added?: number; message?: string };
         await refreshQuota();

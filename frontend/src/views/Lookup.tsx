@@ -991,7 +991,11 @@ export default function Lookup() {
                       navigator.clipboard?.writeText(txt).catch(() => {});
                       setShareCopied(true);
                       setTimeout(() => setShareCopied(false), 2200);
-                      claimShare('lookup_share').catch(() => {});
+                      claimShare('lookup_share', {
+                        shared_item: `Báo cáo định giá: ${locName}`,
+                        page_tab: 'lookup',
+                        shared_url: shareUrl,
+                      }).catch(() => {});
                     }}
                   >
                     {shareCopied ? '✓ Đã copy + cộng lượt!' : '📋 Copy báo cáo & Share (+10)'}

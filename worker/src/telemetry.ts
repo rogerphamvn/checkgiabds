@@ -246,9 +246,13 @@ export async function adminAnalyticsApi(env: Env, url: URL): Promise<Response> {
     }
   }
 
-  // Tổng số tài khoản + Top Khu vực khách thả tim nhiều nhất + Chỉ số Viral (Share & Mời bạn)
-  const [usersRow, favTopRes, growthRows] = await Promise.all([
-    env.DB.prepare('SELECT COUNT(*) AS n FROM users').first<{ n: number }>(),
+  // Tổng số tài khoản + Danh sách User (Gmail/Email) + Top Yêu thích + Share chi tiết
+  const [usersRes, favTopRes, favPerUserRes, bonusPerUserRes, refPerUserRes, shareEventsRes] = await Promise.all([
+    env.DB.prepare(
+      `SELECT id, email, name, role, auth_provider, created FROM users ORDER BY created DESC LIMIT 300`,
+    )
+      .all<{ id: string; email: string; name: string; role: string; auth_provider: string; created: string }>()
+      .catch(() => ({ results: [] })),
     env.DB.prepare(
       `SELECT target_key, target_type, label, province, MAX(price_m2) AS price_m2, COUNT(*) AS hearts, MAX(created_at) AS latest
        FROM user_favorites
@@ -258,21 +262,196 @@ export async function adminAnalyticsApi(env: Env, url: URL): Promise<Response> {
     )
       .all<{ target_key: string; target_type: string; label: string; province: string; price_m2: number; hearts: number; latest: string }>()
       .catch(() => ({ results: [] })),
-    Promise.all([
-      env.DB.prepare(`SELECT COUNT(*) AS n FROM quota_bonuses WHERE bonus_type = 'share_social'`).first<{ n: number }>().catch(() => ({ n: 0 })),
-      env.DB.prepare('SELECT COUNT(*) AS n FROM referral_claims').first<{ n: number }>().catch(() => ({ n: 0 })),
-      env.DB.prepare('SELECT COUNT(*) AS total, COUNT(DISTINCT subject_key) AS unique_users FROM user_favorites')
-        .first<{ total: number; unique_users: number }>()
-        .catch(() => ({ total: 0, unique_users: 0 })),
-    ]),
+    env.DB.prepare(`SELECT subject_key, COUNT(*) AS n FROM user_favorites GROUP BY subject_key`)
+      .all<{ subject_key: string; n: number }>()
+      .catch(() => ({ results: [] })),
+    env.DB.prepare(`SELECT subject_key, bonus_type, COUNT(*) AS n FROM quota_bonuses GROUP BY subject_key, bonus_type`)
+      .all<{ subject_key: string; bonus_type: string; n: number }>()
+      .catch(() => ({ results: [] })),
+    env.DB.prepare(`SELECT referrer_key, COUNT(*) AS n FROM referral_claims GROUP BY referrer_key`)
+      .all<{ referrer_key: string; n: number }>()
+      .catch(() => ({ results: [] })),
+    env.DB.prepare(
+      `SELECT id, tab, target, visitor_id, session_id, user_role, referrer, created_at
+       FROM analytics_events
+       WHERE event_type = 'share_reward'
+       ORDER BY created_at DESC
+       LIMIT 100`,
+    )
+      .all<{ id: string; tab: string; target: string; visitor_id: string; session_id: string; user_role: string; referrer: string; created_at: string }>()
+      .catch(() => ({ results: [] })),
   ]);
+
+  const allUsers = usersRes.results || [];
+  const usersRow = { n: allUsers.length };
+  const userById = new Map<string, { email: string; name: string; auth_provider: string }>();
+  for (const u of allUsers) userById.set(u.id, { email: u.email, name: u.name, auth_provider: u.auth_provider });
+
+  const favBySubj = new Map<string, number>();
+  let totalFavorites = 0;
+  for (const f of favPerUserRes.results || []) {
+    const cnt = Number(f.n || 0);
+    favBySubj.set(f.subject_key, cnt);
+    totalFavorites += cnt;
+  }
+
+  const sharesBySubj = new Map<string, number>();
+  let totalShareBonuses = 0;
+  for (const b of bonusPerUserRes.results || []) {
+    const cnt = Number(b.n || 0);
+    if (b.bonus_type === 'share_social') {
+      sharesBySubj.set(b.subject_key, (sharesBySubj.get(b.subject_key) || 0) + cnt);
+      totalShareBonuses += cnt;
+    }
+  }
+
+  const invitesBySubj = new Map<string, number>();
+  let totalInvites = 0;
+  for (const rc of refPerUserRes.results || []) {
+    const cnt = Number(rc.n || 0);
+    invitesBySubj.set(rc.referrer_key, cnt);
+    totalInvites += cnt;
+  }
+
+  // Thống kê đăng ký theo ngày + Gmail vs Email/Mật khẩu
+  const dailySignupMap = new Map<string, { date: string; label: string; total: number; gmail: number }>();
+  for (const [k, d] of dailyMap.entries()) {
+    dailySignupMap.set(k, { date: d.date, label: d.label, total: 0, gmail: 0 });
+  }
+  let googleOauthCount = 0;
+  let gmailCount = 0;
+  let newInPeriod = 0;
+  const registeredUsers = allUsers.map((u) => {
+    const em = (u.email || '').trim().toLowerCase();
+    const isGoogle = (u.auth_provider || '').toLowerCase() === 'google';
+    const isGmail = isGoogle || em.endsWith('@gmail.com');
+    if (isGoogle) googleOauthCount += 1;
+    if (isGmail) gmailCount += 1;
+    const dayKey = (u.created || '').slice(0, 10);
+    if (u.created >= sinceIso) newInPeriod += 1;
+    const bucket = dailySignupMap.get(dayKey);
+    if (bucket) {
+      bucket.total += 1;
+      if (isGmail) bucket.gmail += 1;
+    }
+    const sk = `u:${u.id}`;
+    return {
+      id: u.id,
+      email: u.email,
+      name: u.name || '',
+      role: u.role || 'user',
+      auth_provider: isGoogle ? 'google' : 'password',
+      is_gmail: isGmail,
+      created: u.created,
+      favorites: favBySubj.get(sk) || 0,
+      shares: sharesBySubj.get(sk) || 0,
+      invites: invitesBySubj.get(sk) || 0,
+    };
+  });
+
+  const usersOverview = {
+    total: allUsers.length,
+    google_oauth: googleOauthCount,
+    gmail_accounts: gmailCount,
+    password_accounts: Math.max(0, allUsers.length - googleOauthCount),
+    new_in_period: newInPeriod,
+    daily_signups: [...dailySignupMap.values()],
+  };
+
+  // Phân tích chi tiết phần nào được Share đi đâu
+  const CHANNEL_LABELS: Record<string, string> = {
+    facebook: 'Facebook',
+    zalo: 'Zalo / Native Share',
+    copy: 'Copy Link chia sẻ',
+    lookup_share: 'Báo cáo định giá (Zalo/FB)',
+    social: 'Mạng xã hội',
+  };
+  const shareChannelCounts = new Map<string, number>();
+  const shareItemCounts = new Map<string, { item: string; count: number; channels: Set<string> }>();
+  const recentShares: {
+    id: string;
+    channel: string;
+    channel_label: string;
+    shared_item: string;
+    tab: string;
+    tab_label: string;
+    actor: string;
+    user_role: string;
+    created_at: string;
+  }[] = [];
+
+  for (const ev of shareEventsRes.results || []) {
+    let channel = (ev.referrer && ev.referrer !== 'direct' ? ev.referrer : '') || 'social';
+    let sharedItem = 'Trang chủ checkgiabds.online';
+    const rawTarget = (ev.target || '').trim();
+    if (rawTarget.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(rawTarget) as { channel?: string; item?: string };
+        if (parsed.channel) channel = parsed.channel;
+        if (parsed.item) sharedItem = parsed.item;
+      } catch { /* ignore */ }
+    } else if (rawTarget) {
+      if (rawTarget in CHANNEL_LABELS) channel = rawTarget;
+      else sharedItem = rawTarget;
+    }
+    const chLabel = CHANNEL_LABELS[channel] || channel;
+    shareChannelCounts.set(channel, (shareChannelCounts.get(channel) || 0) + 1);
+
+    const curItem = shareItemCounts.get(sharedItem);
+    if (curItem) {
+      curItem.count += 1;
+      curItem.channels.add(chLabel);
+    } else {
+      shareItemCounts.set(sharedItem, { item: sharedItem, count: 1, channels: new Set([chLabel]) });
+    }
+
+    let actor = 'Khách vãng lai';
+    if (ev.session_id && ev.session_id.includes('@')) {
+      actor = ev.session_id;
+    } else if (ev.visitor_id && ev.visitor_id.startsWith('u:')) {
+      const uid = ev.visitor_id.slice(2);
+      actor = userById.get(uid)?.email || `Thành viên (${uid.slice(0, 6)})`;
+    }
+
+    if (recentShares.length < 30) {
+      recentShares.push({
+        id: ev.id,
+        channel,
+        channel_label: chLabel,
+        shared_item: sharedItem,
+        tab: ev.tab || 'lookup',
+        tab_label: TAB_LABELS[ev.tab] || ev.tab || 'Tra cứu',
+        actor,
+        user_role: ev.user_role || 'guest',
+        created_at: ev.created_at,
+      });
+    }
+  }
+
+  const totalShareEvents = (shareEventsRes.results || []).length;
+  const shareAnalytics = {
+    total_events: totalShareEvents,
+    by_channel: [...shareChannelCounts.entries()]
+      .map(([channel, count]) => ({
+        channel,
+        label: CHANNEL_LABELS[channel] || channel,
+        count,
+        share_pct: totalShareEvents > 0 ? Number(((count / totalShareEvents) * 100).toFixed(1)) : 0,
+      }))
+      .sort((a, b) => b.count - a.count),
+    by_item: [...shareItemCounts.values()]
+      .map((x) => ({ item: x.item, count: x.count, channels: [...x.channels] }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 15),
+    recent: recentShares,
+  };
 
   const topFavorites = favTopRes.results || [];
   const growthSummary = {
-    share_claims: Number(growthRows[0]?.n || 0),
-    invite_claims: Number(growthRows[1]?.n || 0),
-    total_favorites: Number(growthRows[2]?.total || 0),
-    favorite_users: Number(growthRows[2]?.unique_users || 0),
+    share_claims: totalShareBonuses,
+    invite_claims: totalInvites,
+    total_favorites: totalFavorites,
+    favorite_users: favBySubj.size,
   };
 
   const topTabs = [...tabStats.entries()]
@@ -345,6 +524,9 @@ export async function adminAnalyticsApi(env: Env, url: URL): Promise<Response> {
     top_targets: topTargets,
     top_favorites: topFavorites,
     growth_summary: growthSummary,
+    users_overview: usersOverview,
+    registered_users: registeredUsers,
+    share_analytics: shareAnalytics,
     referrers,
     devices,
     cities,

@@ -45,7 +45,24 @@ export default function GrowthRewardsModal() {
         setTimeout(() => setCopiedShare(false), 2200);
       }
 
-      const res = await claimShare(channel);
+      const rawHash = typeof window !== 'undefined' ? window.location.hash.replace('#', '') : '';
+      const tabNames: Record<string, string> = {
+        '': 'Trang chủ / Tra cứu',
+        lookup: 'Trang chủ / Tra cứu',
+        zoning: 'Bản đồ quy hoạch',
+        market: 'Bảng giá thị trường',
+        land: 'Bảng giá đất công bố 2026',
+        atlas: 'Toàn cảnh thị trường 34 tỉnh',
+        news: 'Tin nóng BĐS',
+        project: 'Hồ sơ dự án',
+      };
+      const curTab = rawHash || 'lookup';
+      const curItem = tabNames[rawHash] || `Mục: ${curTab}`;
+      const res = await claimShare(channel, {
+        shared_item: curItem,
+        page_tab: curTab,
+        shared_url: inviteUrl,
+      });
       setNotice(res.message || (res.added ? 'Đã cộng +10 lượt tra cứu ngay hôm nay!' : 'Đã nhận lượt chia sẻ hôm nay.'));
     } finally {
       setBusy(false);
