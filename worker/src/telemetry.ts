@@ -328,7 +328,7 @@ export async function adminAnalyticsApi(env: Env, url: URL): Promise<Response> {
     if (isGoogle) googleOauthCount += 1;
     if (isGmail) gmailCount += 1;
     const dayKey = (u.created || '').slice(0, 10);
-    if (u.created >= sinceIso) newInPeriod += 1;
+    if ((u.created || '') >= sinceDate) newInPeriod += 1;
     const bucket = dailySignupMap.get(dayKey);
     if (bucket) {
       bucket.total += 1;
