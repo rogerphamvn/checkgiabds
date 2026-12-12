@@ -5,6 +5,8 @@ import {
   ArrowUpRight,
   Building2,
   ChevronRight,
+  ExternalLink,
+  FileText,
   Landmark,
   Loader2,
   MapPin,
@@ -59,6 +61,22 @@ function InlineSpark({ points, delta }: { points: { label: string; median: numbe
   );
 }
 
+function fmtVndShort(v?: number | null): string {
+  if (!v || !Number.isFinite(v) || v <= 0) return '—';
+  if (v >= 1e9) return `${(v / 1e9).toFixed(2).replace('.', ',')} tỷ`;
+  if (v >= 1e6) return `${(v / 1e6).toFixed(0)} tr`;
+  return `${Math.round(v).toLocaleString('vi-VN')} đ`;
+}
+
+function landGroupTag(g?: string, lt?: string): { label: string; cls: string } {
+  const gg = (g || '').toLowerCase();
+  if (gg === 'o') return { label: lt && /^(ODT|ONT|OTC)$/i.test(lt) ? `Đất ở (${lt.toUpperCase()})` : 'Đất ở', cls: 'chip-gold' };
+  if (gg === 'nn') return { label: lt ? `Nông nghiệp (${lt.toUpperCase()})` : 'Nông nghiệp / CLN', cls: 'chip-jade' };
+  if (gg === 'nha') return { label: 'Nhà phố', cls: '' };
+  if (gg === 'can_ho') return { label: 'Căn hộ', cls: '' };
+  return { label: lt || 'Đất / BĐS', cls: '' };
+}
+
 export default function AreaDrilldownExplorer({
   province,
   shortProvince,
@@ -72,6 +90,8 @@ export default function AreaDrilldownExplorer({
   const [data, setData] = useState<AreaDrilldownData | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<LevelTab>('districts');
+  const [detailTab, setDetailTab] = useState<'listings' | 'official'>('listings');
+  const [showAllListings, setShowAllListings] = useState(false);
   const [q, setQ] = useState('');
   const [sortBy, setSortBy] = useState<SortKey>('n');
   const [showAll, setShowAll] = useState(false);
@@ -83,12 +103,17 @@ export default function AreaDrilldownExplorer({
     else setActiveTab('districts');
     setQ('');
     setShowAll(false);
+    setShowAllListings(false);
   }, [province, district, ward]);
+
+  useEffect(() => {
+    setShowAllListings(false);
+  }, [road]);
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    fetchAreaDrilldown({ province, district, ward, landGroup, window: windowKey })
+    fetchAreaDrilldown({ province, district, ward, road, landGroup, window: windowKey })
       .then((res) => {
         if (alive) setData(res);
       })
@@ -98,7 +123,7 @@ export default function AreaDrilldownExplorer({
     return () => {
       alive = false;
     };
-  }, [province, district, ward, landGroup, windowKey]);
+  }, [province, district, ward, road, landGroup, windowKey]);
 
   const rawRows: DrillItem[] = useMemo(() => {
     if (!data) return [];
@@ -190,6 +215,61 @@ export default function AreaDrilldownExplorer({
           </span>
         )}
       </div>
+
+      {/* Đối chiếu song song Giá Thị Trường & Bảng Giá Đất Công Bố 2026 tại đúng phạm vi đang chọn */}
+      {!loading && (data?.scope_market || data?.scope_official) && (() => {
+        const sm = data?.scope_market;
+        const so = data?.scope_official;
+        const ratio = sm?.median && so?.median && so.median > 0 ? sm.median / so.median : null;
+        const scopeTitle = [road, ward, district, shortProvince].filter(Boolean).join(' · ');
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="rounded-xl p-3 bg-gold-500/[0.06] border border-gold-400/25">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-mist-300">
+                <span className="font-semibold text-gold-300">Giá thị trường trung vị</span>
+                <span className="num text-mist-400">{sm?.n ? `${sm.n.toLocaleString('vi-VN')} tin thật` : 'chưa có tin'}</span>
+              </div>
+              <div className="mt-1 flex items-baseline gap-2 flex-wrap">
+                <span className="num font-display font-extrabold text-gold-400 text-lg sm:text-xl">
+                  {sm?.median ? fmtTrM2(sm.median) : '—'}
+                </span>
+                {sm && sm.p25 > 0 && sm.p75 > 0 && (
+                  <span className="num text-[11px] text-mist-400">
+                    P25–P75: {(sm.p25 / 1e6).toFixed(1).replace('.', ',')}–{(sm.p75 / 1e6).toFixed(1).replace('.', ',')} tr
+                  </span>
+                )}
+              </div>
+              <div className="mt-0.5 text-[11px] text-mist-500 truncate">Phạm vi: {scopeTitle}</div>
+            </div>
+
+            <div className="rounded-xl p-3 bg-jade-500/[0.06] border border-jade-400/25">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-mist-300">
+                <span className="font-semibold text-jade-300 inline-flex items-center gap-1">
+                  <Landmark className="w-3.5 h-3.5 text-jade-400 shrink-0" /> Giá đất công bố 2026 (VT1)
+                </span>
+                {ratio !== null && Number.isFinite(ratio) && (
+                  <span className="chip chip-gold !py-0 !px-1.5 num text-[10.5px]">
+                    TT ≈ {ratio.toFixed(1).replace('.', ',')}×
+                  </span>
+                )}
+              </div>
+              <div className="mt-1 flex items-baseline gap-2 flex-wrap">
+                <span className="num font-display font-extrabold text-jade-300 text-lg sm:text-xl">
+                  {so?.median ? fmtTrM2(so.median) : '—'}
+                </span>
+                {so && so.min > 0 && so.max > 0 && (
+                  <span className="num text-[11px] text-mist-400">
+                    {fmtTrM2(so.min)} – {fmtTrM2(so.max)}
+                  </span>
+                )}
+              </div>
+              <div className="mt-0.5 text-[11px] text-mist-500 truncate">
+                {so ? `${so.n.toLocaleString('vi-VN')} đoạn đường khớp · ${so.scope_label}` : 'Chưa khớp đoạn đường công bố tại phạm vi này'}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Thanh chuyển cấp (Quận/Huyện cũ · Phường/Xã mới · Từng con đường) + Tìm & Sắp xếp */}
       <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5">
@@ -346,9 +426,9 @@ export default function AreaDrilldownExplorer({
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-2 flex-wrap">
                       <span className="num font-bold text-gold-400 text-sm">{fmtTrM2(item.median)}</span>
-                      {activeTab === 'roads' && item.state_price && (
-                        <span className="num text-jade-400 text-[11px]">NN: {fmtTrM2(item.state_price)}</span>
-                      )}
+                      {item.state_price ? (
+                        <span className="num text-jade-400 text-[11px]">Công bố: {fmtTrM2(item.state_price)}</span>
+                      ) : null}
                     </div>
                     <div className="num text-mist-400 text-[11px] truncate">
                       {(item.p10 / 1e6).toFixed(1).replace('.', ',')}–{(item.p90 / 1e6).toFixed(1).replace('.', ',')} tr · {item.n_total} tin
@@ -375,15 +455,11 @@ export default function AreaDrilldownExplorer({
                 </th>
                 <th className="text-right">Trung vị /m²</th>
                 <th className="text-right hidden md:table-cell">Biên độ (P10–P90)</th>
-                {activeTab === 'roads' ? (
-                  <th className="text-right hidden lg:table-cell">
-                    <span className="inline-flex items-center gap-1">
-                      <Landmark className="w-3 h-3 text-jade-400" /> Giá công bố VT1
-                    </span>
-                  </th>
-                ) : (
-                  <th className="text-right hidden lg:table-cell">Phổ biến (P25–P75)</th>
-                )}
+                <th className="text-right hidden lg:table-cell">
+                  <span className="inline-flex items-center gap-1">
+                    <Landmark className="w-3 h-3 text-jade-400" /> Giá công bố VT1
+                  </span>
+                </th>
                 <th className="text-right">Tăng / Giảm</th>
                 <th className="hidden sm:table-cell">Xu hướng</th>
                 <th className="text-right">Tin</th>
@@ -424,15 +500,9 @@ export default function AreaDrilldownExplorer({
                     <td className="text-right num text-mist-300 whitespace-nowrap hidden md:table-cell" style={{ fontSize: 'var(--fs-micro)' }}>
                       {fmtTrM2(item.p10)} – {fmtTrM2(item.p90)}
                     </td>
-                    {activeTab === 'roads' ? (
-                      <td className="text-right num text-jade-400 whitespace-nowrap hidden lg:table-cell" style={{ fontSize: 'var(--fs-micro)' }}>
-                        {item.state_price ? fmtTrM2(item.state_price) : <span className="text-mist-500">—</span>}
-                      </td>
-                    ) : (
-                      <td className="text-right num text-mist-400 whitespace-nowrap hidden lg:table-cell" style={{ fontSize: 'var(--fs-micro)' }}>
-                        {fmtTrM2(item.p25)} – {fmtTrM2(item.p75)}
-                      </td>
-                    )}
+                    <td className="text-right num text-jade-400 whitespace-nowrap hidden lg:table-cell" style={{ fontSize: 'var(--fs-micro)' }}>
+                      {item.state_price ? fmtTrM2(item.state_price) : <span className="text-mist-500">—</span>}
+                    </td>
                     <td className="text-right whitespace-nowrap">
                       {item.delta_pct === null ? (
                         <span className="text-mist-500 text-[11px]" title="Cần tối thiểu 3 tin mỗi kỳ để tính % biến động">
@@ -487,6 +557,156 @@ export default function AreaDrilldownExplorer({
           </button>
         </div>
       )}
+
+      {/* Khối Chi tiết Tin Rao Thực Tế & Bảng Giá Đất Công Bố cho đúng Tỉnh / Quận / Phường / Tuyến đường đang chọn */}
+      {!loading && ((data?.scope_listings && data.scope_listings.length > 0) || (data?.scope_official && data.scope_official.items.length > 0)) && (() => {
+        const listings = data?.scope_listings || [];
+        const officials = data?.scope_official?.items || [];
+        const visibleListings = showAllListings ? listings : listings.slice(0, 6);
+        const scopeLabel = [road, ward, district, shortProvince].filter(Boolean).join(' · ');
+        return (
+          <div className="pt-3 mt-1 border-t border-white/[0.08] space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div className="grid grid-cols-2 sm:inline-flex rounded-xl p-0.5 bg-white/[0.04] border border-white/[0.08] w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => setDetailTab('listings')}
+                  className={`px-2.5 py-1.5 rounded-[10px] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-[background-color,color] duration-150 ${
+                    detailTab === 'listings'
+                      ? 'bg-gold-500/20 text-gold-300 shadow-[inset_0_0_0_1px_rgba(232,180,74,0.35)]'
+                      : 'text-mist-400 hover:text-mist-100'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5 shrink-0" />
+                  <span>Tin thị trường ({listings.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetailTab('official')}
+                  className={`px-2.5 py-1.5 rounded-[10px] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-[background-color,color] duration-150 ${
+                    detailTab === 'official'
+                      ? 'bg-jade-500/20 text-jade-300 shadow-[inset_0_0_0_1px_rgba(61,220,151,0.35)]'
+                      : 'text-mist-400 hover:text-mist-100'
+                  }`}
+                >
+                  <Landmark className="w-3.5 h-3.5 shrink-0" />
+                  <span>Giá công bố ({data?.scope_official?.n ?? officials.length})</span>
+                </button>
+              </div>
+              <span className="text-[11px] text-mist-400 truncate">
+                Dữ liệu khớp tại: <b className="text-mist-200">{scopeLabel}</b>
+              </span>
+            </div>
+
+            {detailTab === 'listings' ? (
+              listings.length === 0 ? (
+                <div className="py-5 text-center text-xs text-mist-400">
+                  Chưa có tin rao chi tiết khớp đúng bộ lọc tại {scopeLabel}.
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {visibleListings.map((it) => {
+                      const tag = landGroupTag(it.land_group, it.land_type);
+                      return (
+                        <div
+                          key={it.id || `${it.dt}-${it.price_per_m2}-${it.title}`}
+                          className="rounded-xl p-3 bg-black/25 border border-white/[0.08] hover:border-gold-400/30 transition-colors space-y-1.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-baseline gap-2 flex-wrap">
+                              <span className="num font-bold text-gold-400 text-sm sm:text-[15px]">
+                                {fmtTrM2(it.price_per_m2)}
+                              </span>
+                              {it.price_vnd > 0 && (
+                                <span className="num text-mist-200 text-xs font-semibold">
+                                  · {fmtVndShort(it.price_vnd)}
+                                </span>
+                              )}
+                              {it.area_m2 > 0 && (
+                                <span className="num text-mist-400 text-[11px]">
+                                  · {Math.round(it.area_m2).toLocaleString('vi-VN')} m²
+                                </span>
+                              )}
+                            </div>
+                            <span className={`chip !py-0 !px-1.5 text-[10px] shrink-0 ${tag.cls}`}>
+                              {tag.label}
+                            </span>
+                          </div>
+                          <div className="text-mist-100 text-xs font-medium leading-snug line-clamp-2">
+                            {it.title}
+                          </div>
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-mist-400 pt-0.5">
+                            <span className="truncate">
+                              {[it.road, it.ward, it.district].filter(Boolean).join(', ') || it.addr || scopeLabel}
+                            </span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="num text-mist-500">{it.dt}</span>
+                              {it.url && (
+                                <a
+                                  href={it.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-0.5 text-gold-300 hover:underline"
+                                >
+                                  Nguồn <ExternalLink className="w-3 h-3" />
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {listings.length > 6 && (
+                    <div className="flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => setShowAllListings((v) => !v)}
+                        className="btn btn-ghost !min-h-[34px] !py-1 text-xs"
+                      >
+                        {showAllListings ? 'Thu gọn tin rao' : `Xem thêm ${listings.length - 6} tin rao thật tại ${scopeLabel}`}
+                      </button>
+                    </div>
+                  )}
+                </>
+              )
+            ) : officials.length === 0 ? (
+              <div className="py-5 text-center text-xs text-mist-400">
+                Chưa có dòng Bảng giá đất công bố khớp trực tiếp tại {scopeLabel}.
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {officials.map((sp) => (
+                  <div
+                    key={sp.id || `${sp.road}-${sp.segment}-${sp.land_type}`}
+                    className="rounded-xl px-3 py-2.5 bg-jade-500/[0.04] border border-jade-400/20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-semibold text-mist-50 text-xs sm:text-[13px]">{sp.road || sp.ward || sp.district_old}</span>
+                        {sp.land_type && (
+                          <span className="chip chip-jade !py-0 !px-1.5 text-[10px]">{sp.land_type}</span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-mist-400 truncate">
+                        {[sp.segment, sp.ward, sp.district_old].filter(Boolean).join(' · ')}
+                        {sp.decision_no ? ` · ${sp.decision_no}` : ''}
+                      </div>
+                    </div>
+                    <div className="text-left sm:text-right shrink-0">
+                      <div className="num font-bold text-jade-300 text-sm">{fmtTrM2(sp.price_per_m2)}</div>
+                      <div className="num text-[10.5px] text-mist-500">
+                        {Math.round(sp.price_per_m2).toLocaleString('vi-VN')} đ/m²
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }

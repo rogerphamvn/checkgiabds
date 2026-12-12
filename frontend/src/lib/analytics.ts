@@ -147,16 +147,64 @@ export type DrillItem = {
   sparkline: { label: string; median: number; n: number }[];
 };
 
+export type ScopeOfficialRow = {
+  id: string;
+  district_old: string;
+  ward: string;
+  road: string;
+  segment: string;
+  land_type: string;
+  price_per_m2: number;
+  decision_no: string;
+  effective_date: string;
+};
+
+export type ScopeListingRow = {
+  id: string;
+  title: string;
+  addr: string;
+  district: string;
+  ward: string;
+  road: string;
+  land_type: string;
+  land_group: string;
+  area_m2: number;
+  price_vnd: number;
+  price_per_m2: number;
+  dt: string;
+  source: string;
+  url: string;
+  image?: string;
+};
+
 export type AreaDrilldownData = {
   ok: boolean;
   province: string;
   short_province: string;
   district: string;
   ward: string;
+  road?: string;
   window: '7d' | '14d' | '30d';
   land_group: string;
   recent_period: string;
   prev_period: string;
+  scope_market?: {
+    n: number;
+    median: number;
+    p10: number;
+    p25: number;
+    p75: number;
+    p90: number;
+  } | null;
+  scope_official?: {
+    n: number;
+    median: number;
+    min: number;
+    max: number;
+    scope_label: string;
+    items: ScopeOfficialRow[];
+  } | null;
+  scope_listings?: ScopeListingRow[];
   districts: DrillItem[];
   wards: DrillItem[];
   roads: DrillItem[];
@@ -197,6 +245,7 @@ export function fetchAreaDrilldown(params: {
   province: string;
   district?: string;
   ward?: string;
+  road?: string;
   landGroup?: string;
   window?: '7d' | '14d' | '30d';
 }): Promise<AreaDrilldownData | null> {
@@ -204,10 +253,11 @@ export function fetchAreaDrilldown(params: {
     province: params.province,
     land_group: params.landGroup || 'all',
     window: params.window || '14d',
-    _v: '36',
+    _v: '44',
   });
   if (params.district) qs.set('district', params.district);
   if (params.ward) qs.set('ward', params.ward);
+  if (params.road) qs.set('road', params.road);
   const key = qs.toString();
   let p = drilldownCache.get(key);
   if (!p) {

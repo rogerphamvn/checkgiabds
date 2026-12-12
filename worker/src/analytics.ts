@@ -9,6 +9,7 @@
  */
 
 import type { Env } from './index';
+import { sanitizePublicSource, sanitizePublicUrl } from './antiscrape';
 
 const SEC_CACHE_HEADERS: Record<string, string> = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -998,9 +999,11 @@ export async function marketHeatmapApi(env: Env, url: URL, req?: Request): Promi
  *  - Quận/Huyện (cũ) -> Danh sách Phường/Xã kèm xu hướng tăng/giảm & sparkline
  *  - Quận/Huyện hoặc Phường/Xã -> Danh sách Từng con đường kèm mức độ tăng trưởng, biên độ giá (P10–P90, P25–P75), sparkline & đối chiếu giá NN VT1 (tách riêng)
  */
-export async function areaDrilldownApi(env: Env, url: URL, req?: Request): Promise<Response> {
+export async function areaDrilldownApi(env: Env, url: URL, req?: Request, isSuperAdmin = false): Promise<Response> {
   const cache = (caches as unknown as { default?: Cache }).default;
-  const cacheKey = req ? new Request(url.toString(), { method: 'GET' }) : null;
+  const cacheUrl = new URL(url.toString());
+  cacheUrl.searchParams.set('_r', isSuperAdmin ? 'a' : 'p');
+  const cacheKey = req ? new Request(cacheUrl.toString(), { method: 'GET' }) : null;
   if (cache && cacheKey) {
     const hit = await cache.match(cacheKey);
     if (hit) return hit;
@@ -1009,6 +1012,7 @@ export async function areaDrilldownApi(env: Env, url: URL, req?: Request): Promi
   const rawProv = (url.searchParams.get('province') || '').trim();
   const rawDist = (url.searchParams.get('district') || '').trim();
   const rawWard = (url.searchParams.get('ward') || '').trim();
+  const rawRoad = (url.searchParams.get('road') || '').trim();
   const landGroup = (url.searchParams.get('land_group') || 'all').trim().toLowerCase() || 'all';
   const winParam = (url.searchParams.get('window') || '14d').trim().toLowerCase();
   const winDays = winParam === '7d' ? 7 : winParam === '30d' ? 30 : 14;
@@ -1019,23 +1023,53 @@ export async function areaDrilldownApi(env: Env, url: URL, req?: Request): Promi
   const targetProv = canonicalProvince(rawProv);
   const targetDistNorm = normStr(rawDist);
   const targetWardNorm = normStr(rawWard);
+  const targetRoadKey = rawRoad ? normRoadKey(rawRoad) : '';
+
+  const normAdminUnit = (s?: string | null) =>
+    normStr(s)
+      .replace(/^(quan|huyen|thi xa|phuong|xa|thi tran|tx|tt)\s+/g, '')
+      .trim();
+  const targetDistUnit = normAdminUnit(rawDist);
+  const targetWardUnit = normAdminUnit(rawWard);
+
+  type RawDrillListing = RawListingRow & {
+    id?: string | null;
+    title?: string | null;
+    area_m2?: number | null;
+    price_vnd?: number | null;
+    land_type?: string | null;
+    source?: string | null;
+    url?: string | null;
+    image?: string | null;
+  };
 
   const aliases = provinceDbAliases(targetProv);
   const res = await env.DB.prepare(
-    `SELECT province_new, province, district, ward, addr, land_group, price_per_m2, substr(collected_at, 1, 10) AS dt
+    `SELECT id, province_new, province, district, ward, addr, title, land_type, land_group, area_m2, price_vnd, price_per_m2, source, url, image, substr(collected_at, 1, 10) AS dt
      FROM listings
      WHERE province_new IN (${aliases.map(() => '?').join(',')})
        AND price_per_m2 >= 20000 AND price_per_m2 <= 3000000000 AND collected_at IS NOT NULL`,
   )
     .bind(...aliases)
-    .all<RawListingRow>();
+    .all<RawDrillListing>();
 
   type ParsedAreaRow = {
+    id: string;
+    title: string;
+    addr: string;
     district: string;
     ward: string;
     roadKey: string;
     roadLabel: string;
+    land_type: string;
+    land_group: string;
+    area_m2: number;
+    price_vnd: number;
     price: number;
+    source: string;
+    url: string;
+    image: string;
+    dt: string;
     ms: number;
   };
   const provRows: ParsedAreaRow[] = [];
@@ -1054,11 +1088,22 @@ export async function areaDrilldownApi(env: Env, url: URL, req?: Request): Promi
     if (ms < minMs) minMs = ms;
     const rd = extractRoadName(r.addr, r.ward, r.district, canon);
     provRows.push({
+      id: (r.id || '').trim(),
+      title: (r.title || '').trim(),
+      addr: (r.addr || '').trim(),
       district: (r.district || '').trim(),
       ward: (r.ward || '').trim(),
       roadKey: rd?.key || '',
       roadLabel: rd?.label || '',
+      land_type: (r.land_type || '').trim(),
+      land_group: (r.land_group || '').trim(),
+      area_m2: Number(r.area_m2 || 0),
+      price_vnd: Number(r.price_vnd || 0),
       price: p,
+      source: (r.source || '').trim(),
+      url: (r.url || '').trim(),
+      image: (r.image || '').trim(),
+      dt: r.dt,
       ms,
     });
   }
@@ -1070,10 +1115,14 @@ export async function areaDrilldownApi(env: Env, url: URL, req?: Request): Promi
       short_province: shortProvName(targetProv),
       district: rawDist,
       ward: rawWard,
+      road: rawRoad,
       window: `${winDays}d`,
       land_group: landGroup,
       recent_period: '',
       prev_period: '',
+      scope_market: null,
+      scope_official: null,
+      scope_listings: [],
       districts: [],
       wards: [],
       roads: [],
@@ -1136,6 +1185,7 @@ export async function areaDrilldownApi(env: Env, url: URL, req?: Request): Promi
   const distMap = new Map<string, GroupAcc>();
   const wardMap = new Map<string, GroupAcc>();
   const roadMap = new Map<string, GroupAcc>();
+  const scopeRows: ParsedAreaRow[] = [];
 
   for (const row of provRows) {
     if (row.district) {
@@ -1159,38 +1209,152 @@ export async function areaDrilldownApi(env: Env, url: URL, req?: Request): Promi
     if (row.roadKey) {
       addToMap(roadMap, row.roadKey, row.roadLabel, row.ward || row.district || shortProvName(targetProv), row, true);
     }
-  }
 
-  // Tra chéo giá Nhà nước VT1 từ `land_prices` bằng INDEX `idx_lp_sample_prov(is_sample, province)` (KHÔNG full-table scan 157k dòng!)
-  const stateRoadMap = new Map<string, { price: number; land_type: string }>();
-  if (roadMap.size > 0) {
-    try {
-      const spRes = await env.DB.prepare(
-        `SELECT road, land_type, price_per_m2 FROM land_prices
-         WHERE is_sample = 0 AND province = ? AND price_per_m2 > 0
-         LIMIT 12000`,
-      )
-        .bind(targetProv)
-        .all<{ road: string; land_type: string; price_per_m2: number }>();
-
-      for (const sr of spRes.results || []) {
-        const rk = normRoadKey(sr.road || '');
-        if (!rk || !roadMap.has(rk)) continue;
-        const isRes = /odt|ont|đất ở/i.test(sr.land_type || '');
-        const existing = stateRoadMap.get(rk);
-        if (!existing || (isRes && !/odt|ont|đất ở/i.test(existing.land_type)) || (isRes && sr.price_per_m2 > existing.price)) {
-          stateRoadMap.set(rk, { price: Number(sr.price_per_m2), land_type: sr.land_type || '' });
-        }
-      }
-    } catch {
-      /* bỏ qua nếu truy vấn bảng giá NN timeout */
+    const roadOk =
+      !targetRoadKey ||
+      row.roadKey === targetRoadKey ||
+      (row.roadKey && row.roadKey.includes(targetRoadKey)) ||
+      (row.addr && normRoadKey(row.addr).includes(targetRoadKey));
+    if (roadOk) {
+      scopeRows.push(row);
     }
   }
 
-  const finalize = (map: Map<string, GroupAcc>, withState = false, limit = 80) =>
+  // Tra chéo Bảng giá đất công bố VT1 từ `land_prices` bằng INDEX `idx_lp_sample_prov(is_sample, province)`
+  type OfficialRow = {
+    id: string;
+    district_old: string;
+    ward: string;
+    road: string;
+    segment: string;
+    land_type: string;
+    price_per_m2: number;
+    decision_no: string;
+    effective_date: string;
+  };
+  const stateRoadMap = new Map<string, { price: number; land_type: string }>();
+  const stateDistVals = new Map<string, number[]>();
+  const stateWardVals = new Map<string, number[]>();
+  let scopeOfficial: {
+    n: number;
+    median: number;
+    min: number;
+    max: number;
+    scope_label: string;
+    items: OfficialRow[];
+  } | null = null;
+
+  try {
+    const spRes = await env.DB.prepare(
+      `SELECT id, district_old, ward, road, segment, land_type, price_per_m2, decision_no, effective_date
+       FROM land_prices
+       WHERE is_sample = 0 AND province = ? AND price_per_m2 > 0
+       LIMIT 12000`,
+    )
+      .bind(targetProv)
+      .all<OfficialRow>();
+
+    const allSp = spRes.results || [];
+    const wantRes = landGroup === 'all' || landGroup === 'o' || landGroup === 'nha' || landGroup === 'can_ho';
+    const wantAgri = landGroup === 'nn';
+    const matchesSpGroup = (lt: string) => {
+      if (wantAgri) return /\b(CLN|LUC|HNK|LUK|LUN|BHK|NTS|RSX|RDD|RPH)\b|nông nghiệp|cây lâu năm|trồng lúa/i.test(lt);
+      if (wantRes) return /\b(ODT|ONT|OTC)\b|đất ở/i.test(lt);
+      return true;
+    };
+
+    const byRoad: OfficialRow[] = [];
+    const byWard: OfficialRow[] = [];
+    const byDist: OfficialRow[] = [];
+    const byProv: OfficialRow[] = [];
+
+    for (const sr of allSp) {
+      const price = Number(sr.price_per_m2 || 0);
+      if (price <= 0) continue;
+      const lt = sr.land_type || '';
+      const isRes = /\b(ODT|ONT|OTC)\b|đất ở/i.test(lt);
+      const rk = normRoadKey(sr.road || '');
+      const dUnit = normAdminUnit(sr.district_old);
+      const wUnit = normAdminUnit(sr.ward);
+
+      if (rk && roadMap.has(rk)) {
+        const existing = stateRoadMap.get(rk);
+        if (!existing || (isRes && !/\b(ODT|ONT|OTC)\b|đất ở/i.test(existing.land_type)) || (isRes && price > existing.price)) {
+          stateRoadMap.set(rk, { price, land_type: lt });
+        }
+      }
+      if (isRes) {
+        if (dUnit) {
+          let arr = stateDistVals.get(dUnit);
+          if (!arr) { arr = []; stateDistVals.set(dUnit, arr); }
+          arr.push(price);
+        }
+        if (wUnit) {
+          let arr = stateWardVals.get(wUnit);
+          if (!arr) { arr = []; stateWardVals.set(wUnit, arr); }
+          arr.push(price);
+        }
+      }
+
+      if (!matchesSpGroup(lt)) continue;
+      const dHit = Boolean(targetDistUnit && (dUnit === targetDistUnit || dUnit.includes(targetDistUnit) || targetDistUnit.includes(dUnit)));
+      const wHit = Boolean(targetWardUnit && (wUnit === targetWardUnit || wUnit.includes(targetWardUnit) || targetWardUnit.includes(wUnit)));
+      const rHit = Boolean(targetRoadKey && rk && (rk === targetRoadKey || rk.includes(targetRoadKey) || targetRoadKey.includes(rk)));
+
+      if (targetRoadKey && rHit && (!targetDistUnit || dHit || !dUnit)) byRoad.push(sr);
+      if (targetWardUnit && wHit && (!targetDistUnit || dHit || !dUnit)) byWard.push(sr);
+      if (targetDistUnit && dHit) byDist.push(sr);
+      byProv.push(sr);
+    }
+
+    let picked: OfficialRow[] = [];
+    let scopeLabel = shortProvName(targetProv);
+    if (byRoad.length > 0) {
+      picked = byRoad;
+      scopeLabel = rawRoad;
+    } else if (byWard.length > 0) {
+      picked = byWard;
+      scopeLabel = rawWard;
+    } else if (byDist.length > 0) {
+      picked = byDist;
+      scopeLabel = rawDist;
+    } else if (byProv.length > 0) {
+      picked = byProv;
+      scopeLabel = shortProvName(targetProv);
+    }
+
+    if (picked.length > 0) {
+      const vals = picked.map((x) => Number(x.price_per_m2)).filter((v) => v > 0);
+      const st = calcStats(vals);
+      const sortedItems = [...picked]
+        .sort((a, b) => {
+          const a26 = (a.effective_date || '').startsWith('2026') ? 1 : 0;
+          const b26 = (b.effective_date || '').startsWith('2026') ? 1 : 0;
+          if (b26 !== a26) return b26 - a26;
+          return Number(b.price_per_m2) - Number(a.price_per_m2);
+        })
+        .slice(0, 12);
+      scopeOfficial = {
+        n: picked.length,
+        median: st.median,
+        min: Math.min(...vals),
+        max: Math.max(...vals),
+        scope_label: scopeLabel,
+        items: sortedItems,
+      };
+    }
+  } catch {
+    /* bỏ qua nếu truy vấn bảng giá công bố timeout */
+  }
+
+  const stateDistMedian = new Map<string, number>();
+  for (const [k, vals] of stateDistVals.entries()) stateDistMedian.set(k, calcStats(vals).median);
+  const stateWardMedian = new Map<string, number>();
+  for (const [k, vals] of stateWardVals.entries()) stateWardMedian.set(k, calcStats(vals).median);
+
+  const finalize = (map: Map<string, GroupAcc>, level: 'district' | 'ward' | 'road', limit = 80) =>
     [...map.entries()]
       .map(([key, acc]) => {
-        // Chọn nhãn đẹp nhất (ưu tiên nhãn có "Đường " hoặc xuất hiện nhiều nhất)
         let displayName = acc.name;
         if (acc.labelCounts && acc.labelCounts.size > 1) {
           let bestCnt = -1;
@@ -1212,7 +1376,23 @@ export async function areaDrilldownApi(env: Env, url: URL, req?: Request): Promi
         const sparkline = acc.spark
           .map((vals, i) => (vals.length ? { label: sparkMeta[i].label, median: calcStats(vals).median, n: vals.length } : null))
           .filter((x): x is { label: string; median: number; n: number } => x !== null);
-        const stateHit = withState ? stateRoadMap.get(key) : undefined;
+
+        let statePrice: number | null = null;
+        let stateLandType = '';
+        if (level === 'road') {
+          const hit = stateRoadMap.get(key);
+          statePrice = hit?.price ?? null;
+          stateLandType = hit?.land_type ?? '';
+        } else if (level === 'ward') {
+          const wUnit = normAdminUnit(displayName);
+          statePrice = stateWardMedian.get(wUnit) ?? null;
+          stateLandType = statePrice ? 'ODT/ONT' : '';
+        } else {
+          const dUnit = normAdminUnit(displayName);
+          statePrice = stateDistMedian.get(dUnit) ?? null;
+          stateLandType = statePrice ? 'ODT/ONT' : '';
+        }
+
         return {
           name: displayName,
           parent: acc.parent,
@@ -1226,13 +1406,38 @@ export async function areaDrilldownApi(env: Env, url: URL, req?: Request): Promi
           p90: st.p90,
           delta_pct: deltaPct,
           thin: acc.all.length < 3,
-          state_price: stateHit?.price ?? null,
-          state_land_type: stateHit?.land_type ?? '',
+          state_price: statePrice,
+          state_land_type: stateLandType,
           sparkline,
         };
       })
       .sort((a, b) => b.n_total - a.n_total)
       .slice(0, limit);
+
+  const scopeMarket = scopeRows.length
+    ? { n: scopeRows.length, ...calcStats(scopeRows.map((r) => r.price)) }
+    : null;
+
+  const scopeListings = [...scopeRows]
+    .sort((a, b) => b.ms - a.ms)
+    .slice(0, 24)
+    .map((r) => ({
+      id: r.id,
+      title: r.title || r.addr || `${r.ward || r.district || targetProv}`,
+      addr: r.addr,
+      district: r.district,
+      ward: r.ward,
+      road: r.roadLabel,
+      land_type: r.land_type,
+      land_group: r.land_group,
+      area_m2: r.area_m2,
+      price_vnd: r.price_vnd,
+      price_per_m2: r.price,
+      dt: r.dt,
+      source: sanitizePublicSource(r.source, isSuperAdmin),
+      url: sanitizePublicUrl(r.url, isSuperAdmin),
+      image: r.image,
+    }));
 
   const response = jsonCached({
     ok: true,
@@ -1240,13 +1445,17 @@ export async function areaDrilldownApi(env: Env, url: URL, req?: Request): Promi
     short_province: shortProvName(targetProv),
     district: rawDist,
     ward: rawWard,
+    road: rawRoad,
     window: `${winDays}d`,
     land_group: landGroup,
     recent_period: `${fmtShortDate(recentStart)} – ${fmtShortDate(maxMs)}`,
     prev_period: `${fmtShortDate(prevStart)} – ${fmtShortDate(recentStart - DAY_MS)}`,
-    districts: finalize(distMap, false, 60),
-    wards: finalize(wardMap, false, 100),
-    roads: finalize(roadMap, true, 120),
+    scope_market: scopeMarket,
+    scope_official: scopeOfficial,
+    scope_listings: scopeListings,
+    districts: finalize(distMap, 'district', 60),
+    wards: finalize(wardMap, 'ward', 100),
+    roads: finalize(roadMap, 'road', 120),
   });
 
   if (cache && cacheKey) {

@@ -1673,7 +1673,10 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === '/api/price-trend' && m === 'GET') return priceTrendApi(env, url);
   if (path === '/api/price-history' && m === 'GET') return priceHistoryApi(env, url, req);
   if (path === '/api/market-heatmap' && m === 'GET') return marketHeatmapApi(env, url, req);
-  if (path === '/api/area-drilldown' && m === 'GET') return areaDrilldownApi(env, url, req);
+  if (path === '/api/area-drilldown' && m === 'GET') {
+    const u = await authUser(req, env);
+    return areaDrilldownApi(env, url, req, isAdmin(u, env));
+  }
   if (path === '/api/radar/status' && m === 'GET') return radarStatusApi(env);
   if ((path === '/api/radar/run' || path === '/api/radar/snapshot') && m === 'POST') {
     const u = await authUser(req, env);
