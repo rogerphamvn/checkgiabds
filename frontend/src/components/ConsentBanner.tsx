@@ -41,8 +41,8 @@ export default function ConsentBanner({ onOpenPrivacy }: Props) {
 
   return (
     <div
-      className="fixed bottom-16 md:bottom-4 left-3 right-3 md:left-auto md:right-5 md:max-w-[460px] z-[1100] rounded-2xl p-4 border border-gold-400/30 shadow-2xl backdrop-blur-xl"
-      style={{ background: 'rgba(8, 15, 12, 0.96)' }}
+      className="fixed bottom-16 md:bottom-4 left-3 right-3 md:left-auto md:right-5 md:max-w-[460px] z-[1100] rounded-2xl p-4 border border-gold-400/35 shadow-2xl backdrop-blur-xl"
+      style={{ background: 'var(--surface-raised)' }}
       role="region"
       aria-label="Chấp thuận bảo vệ dữ liệu cá nhân và Cookie"
     >
