@@ -9,6 +9,7 @@ import {
   type MarketHeatmapData,
 } from '../lib/analytics';
 import FavoriteHeartButton from './FavoriteHeartButton';
+import { useTheme } from '../lib/theme';
 
 type Props = {
   data: MarketHeatmapData | null;
@@ -88,8 +89,56 @@ function squarify<T>(items: WeightedItem<T>[], bounds: Rect): LaidOut<T>[] {
   return out;
 }
 
-/** Tông màu Obsidian-Emerald chuẩn WCAG AA: Xanh lá tăng · Đỏ san hô giảm · Xám chưa đủ mẫu */
-function heatTone(delta: number | null) {
+/** Tông màu thích ứng Sáng/Tối chuẩn WCAG AA+: Xanh lá tăng · Đỏ san hô giảm · Xám chưa đủ mẫu */
+function heatTone(delta: number | null, isLight: boolean) {
+  if (isLight) {
+    if (delta === null) {
+      return {
+        bg: 'linear-gradient(145deg, #F3F4F2, #E8EAE8)',
+        border: 'rgba(15, 28, 22, 0.15)',
+        badge: '#4B6056',
+        subBg: 'rgba(255, 255, 255, 0.72)',
+      };
+    }
+    if (delta >= 5) {
+      return {
+        bg: 'linear-gradient(145deg, #DDF6EA, #C1EDD8)',
+        border: 'rgba(11, 122, 75, 0.34)',
+        badge: '#06623B',
+        subBg: 'rgba(255, 255, 255, 0.68)',
+      };
+    }
+    if (delta >= 0.5) {
+      return {
+        bg: 'linear-gradient(145deg, #ECF9F3, #D7F1E5)',
+        border: 'rgba(11, 122, 75, 0.24)',
+        badge: '#0B7A4B',
+        subBg: 'rgba(255, 255, 255, 0.68)',
+      };
+    }
+    if (delta <= -5) {
+      return {
+        bg: 'linear-gradient(145deg, #FEEBE7, #FAD4CC)',
+        border: 'rgba(194, 73, 38, 0.34)',
+        badge: '#A12F15',
+        subBg: 'rgba(255, 255, 255, 0.68)',
+      };
+    }
+    if (delta <= -0.5) {
+      return {
+        bg: 'linear-gradient(145deg, #FEF4F1, #FCE3DC)',
+        border: 'rgba(194, 73, 38, 0.24)',
+        badge: '#B43C1B',
+        subBg: 'rgba(255, 255, 255, 0.68)',
+      };
+    }
+    return {
+      bg: 'linear-gradient(145deg, #FCF7E8, #F6EBC9)',
+      border: 'rgba(176, 121, 18, 0.28)',
+      badge: '#8A5C08',
+      subBg: 'rgba(255, 255, 255, 0.72)',
+    };
+  }
   if (delta === null) {
     return {
       bg: 'rgba(22, 30, 26, 0.88)',
@@ -203,6 +252,7 @@ export default function MarketHeatmap({
   onWindowChange,
   onSelect,
 }: Props) {
+  const { isLight } = useTheme();
   const [nestedMode, setNestedMode] = useState<'types' | 'districts' | 'off'>('types');
   const [query, setQuery] = useState('');
   const [hovered, setHovered] = useState<{
@@ -424,7 +474,7 @@ export default function MarketHeatmap({
           {/* MOBILE HEATMAP GRID (< 768px): rõ chữ, dễ bấm bằng 1 tay */}
           <div className="grid grid-cols-2 gap-2 md:hidden">
             {filteredProvinces.slice(0, 12).map((prov) => {
-              const tone = heatTone(prov.delta_pct);
+              const tone = heatTone(prov.delta_pct, isLight);
               const isSelected = selectedProvince === prov.name;
               return (
                 <div
@@ -490,7 +540,7 @@ export default function MarketHeatmap({
             onMouseLeave={() => setHovered(null)}
           >
             {layout.map(({ item: prov, rect }) => {
-              const tone = heatTone(prov.delta_pct);
+              const tone = heatTone(prov.delta_pct, isLight);
               const isSelected = selectedProvince === prov.name;
               const isLarge = rect.w >= 20 && rect.h >= 28;
               const isMedium = rect.w >= 13 && rect.h >= 16;
@@ -567,7 +617,7 @@ export default function MarketHeatmap({
                     {showNestedTypes ? (
                       <div className="grid grid-cols-2 gap-1.5 my-1.5 flex-1 min-h-0">
                         {provGroups.slice(0, 4).map((bg) => {
-                          const gtone = heatTone(bg.delta_pct);
+                          const gtone = heatTone(bg.delta_pct, isLight);
                           return (
                             <button
                               key={bg.key}
@@ -620,7 +670,7 @@ export default function MarketHeatmap({
                     ) : showNestedDistricts ? (
                       <div className="grid grid-cols-2 gap-1.5 my-1.5 flex-1 min-h-0">
                         {topDistricts.map((d) => {
-                          const dtone = heatTone(d.delta_pct);
+                          const dtone = heatTone(d.delta_pct, isLight);
                           const dSel = isSelected && selectedDistrict === d.name;
                           return (
                             <button

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { authHeaders } from '../lib/session';
+import { useTheme } from '../lib/theme';
 import {
   ArrowUpDown,
   Building2,
@@ -164,8 +165,36 @@ function fmtCompactPrice(v?: number | null): string {
   return `${Math.round(v).toLocaleString('vi-VN')} đ/m²`;
 }
 
-function tierTone(median: number, maxMedian: number) {
+function tierTone(median: number, maxMedian: number, isLight: boolean) {
   const ratio = maxMedian > 0 ? Math.log10(Math.max(median, 10000) / 10000) / Math.max(0.5, Math.log10(Math.max(maxMedian, 100000) / 10000)) : 0.4;
+  if (isLight) {
+    if (ratio >= 0.78) {
+      return {
+        bg: 'linear-gradient(145deg, #FEF5DD, #FBE6B4)',
+        border: 'rgba(176, 121, 18, 0.38)',
+        accent: '#8D5A04',
+      };
+    }
+    if (ratio >= 0.56) {
+      return {
+        bg: 'linear-gradient(145deg, #E2F7EC, #C8EEDB)',
+        border: 'rgba(11, 122, 75, 0.32)',
+        accent: '#06623B',
+      };
+    }
+    if (ratio >= 0.34) {
+      return {
+        bg: 'linear-gradient(145deg, #EEF9F4, #DAF0E6)',
+        border: 'rgba(11, 122, 75, 0.22)',
+        accent: '#0B7045',
+      };
+    }
+    return {
+      bg: 'linear-gradient(145deg, #F3F4F2, #E6E9E7)',
+      border: 'rgba(15, 28, 22, 0.15)',
+      accent: '#2D4339',
+    };
+  }
   if (ratio >= 0.78) {
     return {
       bg: 'linear-gradient(145deg, rgba(84, 62, 20, 0.92), rgba(48, 36, 13, 0.94))',
@@ -202,6 +231,7 @@ export default function StateLandOverview({
   onSelectArea,
   onSelectLandGroup,
 }: Props) {
+  const { isLight } = useTheme();
   const [landGroup, setLandGroup] = useState('all');
   const [data, setData] = useState<OverviewResp | null>(null);
   const [loading, setLoading] = useState(true);
@@ -406,7 +436,7 @@ export default function StateLandOverview({
               onMouseLeave={() => setHovered(null)}
             >
               {layout.map(({ item, rect }) => {
-                const tone = tierTone(item.median_price, maxProvMedian);
+                const tone = tierTone(item.median_price, maxProvMedian, isLight);
                 const isSel = item.province === selectedProvince;
                 const big = rect.w >= 14 && rect.h >= 18;
                 const med = rect.w >= 9 && rect.h >= 12;
@@ -430,11 +460,15 @@ export default function StateLandOverview({
                     }}
                   >
                     <div
-                      className="w-full h-full rounded-xl p-2 flex flex-col justify-between transition-transform duration-150 group-hover:brightness-110"
+                      className="w-full h-full rounded-xl p-2 flex flex-col justify-between transition-all duration-150 group-hover:brightness-[1.03]"
                       style={{
                         background: tone.bg,
-                        border: isSel ? '1.5px solid #F6C967' : `1px solid ${tone.border}`,
-                        boxShadow: isSel ? '0 0 0 1px rgba(246,201,103,0.35), inset 0 0 18px rgba(246,201,103,0.14)' : 'none',
+                        border: isSel ? (isLight ? '2px solid #B07912' : '1.5px solid #F6C967') : `1px solid ${tone.border}`,
+                        boxShadow: isSel
+                          ? isLight
+                            ? '0 4px 14px rgba(176, 121, 18, 0.22)'
+                            : '0 0 0 1px rgba(246,201,103,0.35), inset 0 0 18px rgba(246,201,103,0.14)'
+                          : 'none',
                       }}
                     >
                       <div className="flex items-start justify-between gap-1 min-w-0">
@@ -442,7 +476,14 @@ export default function StateLandOverview({
                           {item.short_name}
                         </span>
                         {item.n_2026 >= 100 && big && (
-                          <span className="px-1.5 py-0.5 rounded bg-jade-500/20 text-jade-300 font-mono text-[10px] shrink-0">
+                          <span
+                            className="px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold shrink-0 border"
+                            style={{
+                              background: isLight ? 'rgba(11, 122, 75, 0.12)' : 'rgba(61, 220, 151, 0.20)',
+                              borderColor: isLight ? 'rgba(11, 122, 75, 0.28)' : 'rgba(61, 220, 151, 0.25)',
+                              color: isLight ? '#06623B' : '#6BE8B2',
+                            }}
+                          >
                             2026
                           </span>
                         )}
@@ -454,7 +495,10 @@ export default function StateLandOverview({
                             {fmtCompactPrice(item.median_price)}
                           </div>
                           {big && (
-                            <div className="flex items-center justify-between gap-1 mt-0.5 text-[10px] text-mist-300/80 num truncate">
+                            <div
+                              className="flex items-center justify-between gap-1 mt-0.5 text-[10px] num truncate"
+                              style={{ color: isLight ? '#465D52' : 'rgba(210, 226, 218, 0.82)' }}
+                            >
                               <span>Trần {fmtCompactPrice(item.max_price)}</span>
                               <span>{item.n_rows.toLocaleString('vi-VN')}</span>
                             </div>
