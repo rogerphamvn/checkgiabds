@@ -108,6 +108,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Auto-refresh scheduler cho Định Giá Đất (3 ngày / 1 ngày / 30 ngày)")
     ap.add_argument("--force-market", action="store_true", help="Ép chạy làm mới Bảng giá thị trường ngay")
     ap.add_argument("--force-all", action="store_true", help="Ép kiểm tra và làm mới tất cả khối")
+    ap.add_argument("--skip-delta", action="store_true", help="Bỏ qua bước cào delta cục bộ (nếu vừa chạy)")
     ap.add_argument("--dry-run", action="store_true", help="Chỉ kiểm tra lịch đến hạn, không gọi API ghi")
     args = ap.parse_args()
 
@@ -150,11 +151,17 @@ def main() -> int:
     # 2. Bảng giá thị trường & Toàn cảnh thị trường (mỗi 3 ngày)
     if due_market:
         try:
+            # 2a. Cào delta đa nguồn (Chợ Tốt/Nhà Tốt + Muaban.net + Mogi.vn) -> nạp D1 gia tăng (an toàn Cost-Guard)
+            delta_py = Path(__file__).resolve().parent / "crawl_market_delta.py"
+            if not args.skip_delta and delta_py.exists():
+                dr = subprocess.run([sys.executable, str(delta_py)], capture_output=True, text=True, timeout=240)
+                tail_d = (dr.stdout.strip().splitlines() or [dr.stderr.strip()])[-1]
+                log(f"[MARKET 3d] Multi-source delta crawl: {tail_d}")
             radar = api_req("/api/radar/run", "POST", {}, token=token, timeout=150)
             log(f"[MARKET 3d] Rada chạy xong: {radar.get('summary') or radar}")
             snap = api_req("/api/radar/snapshot", "POST", {}, token=token, timeout=90)
             log(f"[MARKET 3d] Snapshot cập nhật: {snap}")
-            # Xuất gói 6 file Excel/Backup (Thị trường + Bảng giá NN + Quy hoạch + Traffic + User + Cost-Guard) sẵn sàng đẩy lên Google Drive
+            # Xuất gói 6 file Excel/Backup (Thị trường + Bảng giá công bố + Quy hoạch + Traffic + User + Cost-Guard) sẵn sàng đẩy lên Google Drive
             exp_py = Path(__file__).resolve().parent / "export_drive_backup.py"
             if exp_py.exists():
                 er = subprocess.run([sys.executable, str(exp_py)], capture_output=True, text=True, timeout=180)

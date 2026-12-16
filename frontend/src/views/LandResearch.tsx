@@ -263,7 +263,7 @@ export default function LandResearch() {
     <div className="space-y-4">
       <DataProvenanceBar
         sourceNote="Tổng hợp từ Nghị quyết HĐND & Quyết định UBND công bố chính thức tại 34/34 tỉnh/thành phố (ưu tiên Bảng giá đất áp dụng từ 01/01/2026 theo Luật Đất đai 2024; kế thừa bảng 2020–2025 tại địa phương chưa ban hành phụ lục chi tiết mới)."
-        updatedAt="11/12/2026"
+        updatedAt="16/12/2026"
         cadence="Rà soát văn bản pháp quy định kỳ hằng tháng"
       />
 

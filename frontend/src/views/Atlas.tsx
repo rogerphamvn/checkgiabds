@@ -10,7 +10,7 @@ import { useStore } from '../lib/store';
 const clean = (s: string) => (s || '').replace(/^(Tỉnh|Thành phố)\s/, '');
 
 export default function Atlas() {
-  const { listingsTotal } = useStore();
+  const { listingsTotal, latestMarketDate } = useStore();
   const [index, setIndex] = useState<IndexData | null>(null);
   const [slug, setSlug] = useState<string>('');
   const [prov, setProv] = useState<ProvData | null>(null);
@@ -66,7 +66,8 @@ export default function Atlas() {
 
   if (err) return <Panel><Empty title={err} hint="Thử tải lại trang." /></Panel>;
   const liveTotal = listingsTotal || index?.n_posts || 0;
-  const latestDate = index?.generated_at ? index.generated_at.slice(0, 10).split('-').reverse().join('/') : '11/12/2026';
+  const liveDateRaw = latestMarketDate || index?.generated_at || '';
+  const latestDate = liveDateRaw ? liveDateRaw.slice(0, 10).split('-').reverse().join('/') : '16/12/2026';
 
   return (
     <div className="space-y-4">

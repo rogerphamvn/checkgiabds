@@ -82,7 +82,7 @@ const fold = (s?: string) =>
 
 export default function Market() {
   const { user, isSuperAdmin } = useAdmin();
-  const { listingsTotal } = useStore();
+  const { listingsTotal, latestMarketDate } = useStore();
   const [index, setIndex] = useState<IndexFile | null>(null);
   const [prov, setProv] = useState('');
   const [pf, setPf] = useState<ProvFile | null>(null);
@@ -298,12 +298,12 @@ export default function Market() {
           <Stat label="Tin rao thực tế" value={(listingsTotal || index.n_posts).toLocaleString('vi-VN')} tone="gold" />
           <Stat label="Xã / phường có dữ liệu" value={index.n_ward.toLocaleString('vi-VN')} />
           <Stat label="Tỉnh / thành" value={index.n_province} />
-          <Stat label="Cập nhật gần nhất" value={fmtDate(index.generated_at)} sub="tự làm mới mỗi 3 ngày" />
+          <Stat label="Cập nhật gần nhất" value={fmtDate(latestMarketDate || index.generated_at)} sub="tự làm mới mỗi 3 ngày" />
         </div>
         <DataProvenanceBar
           className="mt-3"
           sourceNote="Tổng hợp & đối chiếu từ các sàn bất động sản công khai phổ biến tại Việt Nam, chuẩn hoá đơn giá/m² và lọc tin ảo."
-          updatedAt={fmtDate(index.generated_at)}
+          updatedAt={fmtDate(latestMarketDate || index.generated_at)}
           cadence="Tự động cập nhật mỗi 3 ngày"
         />
       </Panel>

@@ -334,7 +334,7 @@ export default function Zoning() {
 
       <DataProvenanceBar
         sourceNote="Tổng hợp các lớp quy hoạch sử dụng đất, quy hoạch chung & phân khu công khai của địa phương (5.070 lớp · 14.440 phường) kết hợp bản đồ nền vệ tinh & dữ liệu địa chính tham khảo."
-        updatedAt="11/12/2026"
+        updatedAt="16/12/2026"
         cadence="Rà soát & cập nhật lớp quy hoạch định kỳ hằng tháng"
       />
 
