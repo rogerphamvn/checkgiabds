@@ -76,7 +76,9 @@ def is_due(last_iso: str | None, interval_days: int, force: bool = False) -> boo
         last_dt = datetime.fromisoformat(last_iso)
         if last_dt.tzinfo is None:
             last_dt = last_dt.replace(tzinfo=timezone.utc)
-        return datetime.now(timezone.utc) - last_dt >= timedelta(days=interval_days)
+        # Grace window 4 giờ cho lịch đa ngày (tránh lịch 10:00 AM bỏ lỡ do lần trước chạy lúc 11:30 AM)
+        grace_hours = 4 if interval_days >= 3 else 1
+        return datetime.now(timezone.utc) - last_dt >= timedelta(hours=interval_days * 24 - grace_hours)
     except Exception:
         return True
 
